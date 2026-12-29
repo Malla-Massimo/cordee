@@ -1,0 +1,47 @@
+{
+  "nom": "Cordée",
+  "description": "Vous êtes enchaînés les uns aux autres et vous grimpez une tour de papier de 3000 m. Si un ami tombe, tire-le. S'il t'entraîne, tout le monde plonge.",
+  "couleur": "#f2482f",
+  "duree": { "min": 20, "max": 180 },
+  "joueurs": { "min": 2, "max": 8, "ideal": { "min": 2, "max": 4 } },
+  "niveau": "moyen",
+  "genres": ["aventure", "adresse"],
+  "camps": "ensemble",
+  "ecran": "chacun",
+  "telephone": false,
+  "enCours": true,
+  "but": "Amenez toute la cordée à la hauteur choisie. Au sommet, c'est 3000 m.",
+  "regles": [
+    "Une chaîne vous relie, en file. Attends les autres avant de sauter.",
+    "Tu pends dans le vide ? Maintiens E pour grimper à la chaîne et te hisser sur le bord.",
+    "Un équipier pend ? Maintiens R pour le remonter. C'est plus rapide à deux.",
+    "Campe-toi avec C pour ne pas te faire entraîner quand quelqu'un tombe.",
+    "On ne meurt jamais et on ne réapparaît pas : on peut retomber jusqu'en bas, puis remonter.",
+    "Aux panneaux, choisissez votre chemin : le raccourci est plus raide, l'autre plus tranquille.",
+    "Des battes sont cachées dans la tour : un équipier assommé peut être porté."
+  ],
+  "commandes": [
+    { "action": "Bouger", "ordinateur": "ZQSD ou les flèches", "telephone": "Le rond à gauche" },
+    { "action": "Regarder", "ordinateur": "Souris", "telephone": "Glisser le doigt" },
+    { "action": "Courir", "ordinateur": "Maj", "telephone": "Pousser le rond à fond" },
+    { "action": "Sauter, ou se hisser", "ordinateur": "Espace", "telephone": "Sauter" },
+    { "action": "S'agripper, grimper à la chaîne, porter", "ordinateur": "E", "telephone": "Agripper" },
+    { "action": "Remonter un équipier", "ordinateur": "R", "telephone": "Tirer" },
+    { "action": "Se camper pour tenir bon", "ordinateur": "C", "telephone": "Camper" },
+    { "action": "Frapper avec une batte", "ordinateur": "F", "telephone": "Frapper" }
+  ],
+  "options": [
+    { "id": "but", "nom": "Hauteur à grimper", "defaut": "0", "choix": [
+      { "valeur": "300", "nom": "300 m, un thème" },
+      { "valeur": "900", "nom": "900 m, trois thèmes" },
+      { "valeur": "0", "nom": "Jusqu'au sommet" }
+    ] },
+    { "id": "depart", "nom": "Départ", "defaut": "0", "choix": [
+      { "valeur": "0", "nom": "En bas : Chantier" }, { "valeur": "1", "nom": "300 m : Égypte" }, { "valeur": "2", "nom": "600 m : Rome" }, { "valeur": "3", "nom": "900 m : Japon" }, { "valeur": "4", "nom": "1200 m : Amérique" },
+      { "valeur": "5", "nom": "1500 m : Informatique" }, { "valeur": "6", "nom": "1800 m : Glace" }, { "valeur": "7", "nom": "2100 m : Enfer" }, { "valeur": "8", "nom": "2400 m : Espace" }, { "valeur": "9", "nom": "2700 m : Paradis" }
+    ] },
+    { "id": "chaine", "nom": "Longueur de chaîne", "defaut": "5", "choix": [
+      { "valeur": "3.5", "nom": "Courte" }, { "valeur": "5", "nom": "Normale" }, { "valeur": "7", "nom": "Longue" }
+    ] }
+  ]
+}

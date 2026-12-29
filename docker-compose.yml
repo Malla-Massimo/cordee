@@ -1,0 +1,9 @@
+services:
+  cordee:
+    build: .
+    ports:
+      - "3000:8080"
+    restart: unless-stopped
+    environment:
+      MAX_SALLES: 30
+      GARDE_HEURES: 6
