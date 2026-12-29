@@ -6,6 +6,7 @@ export const K = {
   ANCRE: 62,      // joueur qui se campe : en retient trois
   TIRE: 30,       // force d'un joueur qui tire la chaîne
   PRISE: 125,     // joueur agrippé à un rebord : en retient six
+  ARRET: 150,     // arrêt net de son propre élan ; ne sert jamais à retenir la chaîne
   SAUT: 9, AIR: 13, R: .35, H: 1.5, TAILLE: .75, SUB: 4, ITER: 12, LMIN: 1.3
 };
 const cl = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -63,7 +64,7 @@ export class Sim {
     for (const c of cols) { const h = Math.min(c.br, c.t === 'c' && !c.couche ? c.hy : c.br) + 3.5, b = c.mv?.bas ?? (c.mv ? -Math.abs(c.mv.y) : 0), t = c.mv?.haut ?? (c.mv ? Math.abs(c.mv.y) : 0); for (let k = Math.floor((c.y + b - h) / 8); k <= Math.floor((c.y + t + h) / 8); k++) { if (!this.cases.has(k)) this.cases.set(k, []); this.cases.get(k).push(c); } }
     for (let i = 0; i < n; i++) {
       const s = spawn(i, n);
-      this.players.push({ i, nb: n, x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, yaw: s[3] || 0, ground: 0, col: null, grab: null, noGrab: 0, coyote: 0, jumpHeld: false, load: 0, push: 0, coince: 0, pend: 0, monte: false, lien: -1, sauveur: -1, reste: 0, vL: 0, hisse: 0, voie: null, tenu: 0, ko: 0, abri: 0, batte: 0, coup: 0, sur: -1, par: -1, g: 1, sautT: 0,
+      this.players.push({ i, nb: n, x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, yaw: s[3] || 0, ground: 0, col: null, grab: null, noGrab: 0, coyote: 0, jumpHeld: false, load: 0, push: 0, coince: 0, pend: 0, monte: false, lien: -1, sauveur: -1, reste: 0, vL: 0, hisse: 0, voie: null, tenu: 0, ko: 0, abri: 0, batte: 0, coup: 0, sur: -1, par: -1, g: 1, sautT: 0, elan: 0, pose: 0,
         in: { x: 0, z: 0, run: false, jump: false, grab: false, haul: false, brace: false, frappe: false } });
       if (i) this.links.push({ L: lmax, lam: 0, T: 0, P: null, w: 0 });
     }
@@ -119,6 +120,13 @@ export class Sim {
       const I = p.ko > 0 ? VIDE : p.in, on = p.ground > 0;
       if (p.col) p.g = p.col.g || 1; p.vy -= K.G * (p.g || 1) * h; p.noGrab -= h; p.coyote = on ? .1 : p.coyote - h; p.push = 0;
       const mag = Math.min(1, Math.hypot(I.x, I.z)), c0 = p.col, om = c0?.om || 0, bx = c0 ? c0.vx + (c0.tx || 0) + om * (p.z - c0.z) : 0, bz = c0 ? c0.vz + (c0.tz || 0) - om * (p.x - c0.x) : 0, gl = c0?.gl || 1;
+      // Élan : on s'arrête net en lâchant les touches, et à l'atterrissage on ne garde que la vitesse voulue.
+      // Le délai court fait que la chaîne, elle, entraîne toujours quelqu'un qui ne bouge pas.
+      if (p.ko > 0) p.elan = p.pose = 0; else if (!on) p.elan = p.pose = .12; else {
+        const dx = p.vx - bx, dz = p.vz - bz, va = mag > .05 && !I.brace && !I.haul, ux = va ? I.x / mag : 0, uz = va ? I.z / mag : 0, a = Math.max(0, dx * ux + dz * uz), ex = dx - ux * a, ez = dz - uz * a, v = Math.hypot(ex, ez);
+        if ((va ? p.pose : p.elan) > 0 && v > 1e-3) { const k = Math.min(1, K.ARRET * h / v); p.vx -= ex * k; p.vz -= ez * k; }
+        p.pose -= h; p.elan = va ? .12 : p.elan - h;
+      }
       let cap = 0;
       if (p.grab) {
         const g = p.grab, a = toW(g.c, ...g.l); a[0] += g.c.x; a[1] += g.c.y; a[2] += g.c.z;

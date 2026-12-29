@@ -13,3 +13,15 @@ test('serveur', async t => {
   await t.test('un message de travers ne casse rien', async () => { const a = await hub('p3', 'x', 'x', { depart: 'zz', but: {}, lg: 'NaN' }); a.w.send('pas du json'); a.w.send('[1]'); a.dire({ a: 'in', x: 1e9, z: null, b: 'q' }); a.dire({ a: 'regler', bas: 1 }); await attends(200); assert.ok(a.e.p[0].every(v => typeof v !== 'number' || Number.isFinite(v))); assert.equal((await fetch(`http://127.0.0.1:${PORT}/sante`)).status, 200); });
   await t.test('avec un code, sans le Hub', async () => { const a = await jouer({ a: 'creer', nom: 'Ana' }); assert.match(a.salle.code, /^[A-Z]{4}$/); const b = await jouer({ a: 'rejoindre', code: a.salle.code, nom: 'Bob' }); assert.equal(b.salle.toi, 1); });
 });
+
+test('on s’arrête net en lâchant les touches après un saut, même sur la glace', async () => {
+  const { Sim } = await import('../maquette/sim.js'), m = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (const gl of [1, .6]) {
+    const c = { t: 'b', x: 0, y: -1, z: 0, hx: 49, hy: 1, hz: 49, m, vx: 0, vy: 0, vz: 0, gl, g: 1 };
+    const s = new Sim([c], 2, i => [-20, 0, i * 1.5, 0], 5), p = s.players[0], pas = n => { while (n--) s.step(1 / 60); };
+    pas(30); for (const q of s.players) Object.assign(q.in, { x: 1, run: true }); pas(60);
+    for (const q of s.players) q.in.jump = true; pas(12); while (p.ground <= 0) pas(1);
+    const x = p.x; for (const q of s.players) Object.assign(q.in, { x: 0, jump: false }); pas(60);
+    assert.ok(p.x - x < .3, `glisse de ${(p.x - x).toFixed(2)} m`);
+  }
+});
