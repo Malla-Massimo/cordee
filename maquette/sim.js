@@ -5,7 +5,7 @@ export const K = {
   FREIN: 22,      // joueur qui ne fait rien : retient tout juste un équipier suspendu
   ANCRE: 62,      // joueur qui se campe : en retient trois
   TIRE: 30,       // force d'un joueur qui tire la chaîne
-  PRISE: 125,     // joueur agrippé à un rebord : en retient six
+  PRISE: 500,     // joueur agrippé : retient toute la cordée
   ARRET: 150,     // arrêt net de son propre élan ; ne sert jamais à retenir la chaîne
   SAUT: 9, AIR: 13, R: .35, H: 1.5, TAILLE: .75, SUB: 4, ITER: 12, LMIN: 1.3
 };
@@ -64,7 +64,7 @@ export class Sim {
     for (const c of cols) { const h = Math.min(c.br, c.t === 'c' && !c.couche ? c.hy : c.br) + 3.5, b = c.mv?.bas ?? (c.mv ? -Math.abs(c.mv.y) : 0), t = c.mv?.haut ?? (c.mv ? Math.abs(c.mv.y) : 0); for (let k = Math.floor((c.y + b - h) / 8); k <= Math.floor((c.y + t + h) / 8); k++) { if (!this.cases.has(k)) this.cases.set(k, []); this.cases.get(k).push(c); } }
     for (let i = 0; i < n; i++) {
       const s = spawn(i, n);
-      this.players.push({ i, nb: n, x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, yaw: s[3] || 0, ground: 0, col: null, grab: null, noGrab: 0, coyote: 0, jumpHeld: false, load: 0, push: 0, coince: 0, pend: 0, monte: false, lien: -1, sauveur: -1, reste: 0, vL: 0, hisse: 0, voie: null, tenu: 0, ko: 0, abri: 0, batte: 0, coup: 0, sur: -1, par: -1, g: 1, sautT: 0, elan: 0, pose: 0,
+      this.players.push({ i, nb: n, x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, yaw: s[3] || 0, ground: 0, col: null, grab: null, noGrab: 0, coyote: 0, jumpHeld: false, load: 0, push: 0, coince: 0, pend: 0, monte: false, lien: -1, sauveur: -1, reste: 0, vL: 0, hisse: 0, voie: null, tenu: 0, ko: 0, abri: 0, batte: 0, coup: 0, sur: -1, par: -1, g: 1, sautT: 0, elan: 0, pose: 0, ancre: 0, poids: 0, leve: false,
         in: { x: 0, z: 0, run: false, jump: false, grab: false, haul: false, brace: false, frappe: false } });
       if (i) this.links.push({ L: lmax, lam: 0, T: 0, P: null, w: 0 });
     }
@@ -130,11 +130,12 @@ export class Sim {
       let cap = 0;
       if (p.grab) {
         const g = p.grab, a = toW(g.c, ...g.l); a[0] += g.c.x; a[1] += g.c.y; a[2] += g.c.z;
-        if (!I.grab) p.grab = null;
-        else if ((I.jump && !p.jumpHeld) || (!g.c.grimpe && !g.c.prise && (p.tenu = I.x * g.n[0] + I.z * g.n[2] < -.5 ? p.tenu + h * 2 : ![P[p.i - 1], P[p.i + 1]].some(q => q && q.ground <= 0 && !q.grab && q.y < p.y - .8) ? p.tenu + h : 0) > .8)) { p.tenu = 0; p.hisse = .6; p.grab = null; p.noGrab = .35; p.vy = g.c.grimpe ? 8.8 : 8.2; p.vx = -g.n[0] * 1.5; p.vz = -g.n[2] * 1.5; p.jumpHeld = I.jump; p.coyote = 0; p.mantle = .55; p.mn = g.n; }
+        if (I.grab) g.aide = false; const libre = g.c.prise || !this.pendant(p) && !this.sous(p); // on ne se hisse pas avec quelqu'un dans le vide : il s'accroche d'abord à côté
+        if (!I.grab && !g.aide) p.grab = null;
+        else if (libre && (I.jump && !p.jumpHeld) || libre && (!g.c.grimpe && !g.c.prise && (p.tenu = I.x * g.n[0] + I.z * g.n[2] < -.5 ? p.tenu + h * 2 : ![P[p.i - 1], P[p.i + 1]].some(q => q && q.ground <= 0 && !q.grab && q.y < p.y - .8) ? p.tenu + h : 0) > .8)) { p.tenu = 0; p.hisse = .6; p.grab = null; p.noGrab = .35; p.vy = g.c.grimpe ? 8.8 : 8.2; p.vx = -g.n[0] * 1.5; p.vz = -g.n[2] * 1.5; p.jumpHeld = I.jump; p.coyote = 0; p.mantle = .55; p.mn = g.n; }
         else { if (g.n[0] || g.n[2]) p.yaw = Math.atan2(-g.n[0], -g.n[2]);
           if (g.c.grimpe) { const m = -(I.x * g.n[0] + I.z * g.n[2]), l = I.x * g.n[2] - I.z * g.n[0], c = g.c, dl = toL({ m: c.m, x: 0, y: 0, z: 0 }, g.n[2] * l, 0, -g.n[0] * l); g.l[1] = cl(g.l[1] + (Math.abs(m) > .3 ? m : 0) * 2.3 * h, -c.hy, c.hy); if (Math.abs(l) > .3) g.l[2] = cl(g.l[2] + dl[2] * 1.7 * h, -c.hz, c.hz); }
-          cons.push({ k: 'g', p, l: [0, 0, 0], cap: K.PRISE * h * (g.c.prise ? 4 : 1), t: [cl((a[0] + g.n[0] * .4 - p.x) * 10, -4, 4) + g.c.vx, cl((a[1] - (g.c.prise ? 1.62 : 1.45) - p.y) * 10, -4, 4) + g.c.vy, cl((a[2] + g.n[2] * .4 - p.z) * 10, -4, 4) + g.c.vz] }); }
+          cons.push({ k: 'g', p, l: [0, 0, 0], cap: K.PRISE * h, t: [cl((a[0] + g.n[0] * .4 - p.x) * 10, -4, 4) + g.c.vx, cl((a[1] - (g.c.prise ? 1.62 : 1.45) - p.y) * 10, -4, 4) + g.c.vy, cl((a[2] + g.n[2] * .4 - p.z) * 10, -4, 4) + g.c.vz] }); }
       } else if (on || p.coyote > 0) {
         if (I.jump && !p.jumpHeld) { p.vy = K.SAUT + (p.col ? Math.max(0, p.col.vy) : 0); p.coyote = 0; p.ground = 0; p.col = null; }
         else if (mag > .05 && !I.brace && !I.haul) { // effort musculaire : la force baisse avec la vitesse
@@ -142,11 +143,12 @@ export class Sim {
           let fx = F * (I.x / mag - (p.vx - bx) / V), fz = F * (I.z / mag - (p.vz - bz) / V); const f = Math.hypot(fx, fz), m = F * 1.06;
           if (f > m) { fx *= m / f; fz *= m / f; } p.vx += fx * h; p.vz += fz * h; p.push = Math.min(f, m);
         } else cap = (p.ko > 0 ? 9 : I.brace ? K.ANCRE : I.haul ? 48 : K.FREIN) * (gl < 1 && !I.brace && !I.haul ? gl : Math.max(gl, .75));
-        if (cap && on) cons.push({ k: 'f', p, l: [0, 0], cap: cap * h, bx, bz });
+        const tenu = on && p.ancre > 0 ? 30 * p.poids + 50 : 0; if (tenu && !cap) cons.push({ k: 'f', p, l: [0, 0], cap: tenu * h, bx: p.vx, bz: p.vz });
+        if (cap && on) cons.push({ k: 'f', p, l: [0, 0], cap: Math.max(cap, tenu) * h, bx, bz });
       } else if (mag > .05) {
         const V = I.run ? K.V_COURSE : K.V_MARCHE; p.vx += K.AIR * (I.x - p.vx / V) * h; p.vz += K.AIR * (I.z - p.vz / V) * h;
       }
-      p.hisse -= h; if (p.mantle > 0) { p.mantle -= h; if (p.mantle < .32) { p.vx -= p.mn[0] * 16 * h; p.vz -= p.mn[2] * 16 * h; } }
+      p.ancre -= h; p.hisse -= h; if (p.mantle > 0) { p.mantle -= h; if (p.mantle < .32) { p.vx -= p.mn[0] * 16 * h; p.vz -= p.mn[2] * 16 * h; } }
       p.jumpHeld = I.jump;
       if (mag > .1 && !p.grab) { const w = Math.atan2(I.x, I.z); let d = (w - p.yaw + 9.4248) % 6.2832 - 3.1416; p.yaw += d * Math.min(1, 14 * h); }
       if (I.grab && !p.grab && p.noGrab <= 0 && !on && !(p.monte && p.pend > .3)) this.tryGrab(p);
@@ -160,21 +162,24 @@ export class Sim {
       cons.push({ k: 'c', p, n: q.n, l: 0, b: (gap > 0 ? -gap / h : Math.min(3, -gap * .15 / h)), vb: q.n[0] * c.vx + q.n[1] * c.vy + q.n[2] * c.vz });
     }
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { // 3. contacts entre joueurs
-      const a = P[i], b = P[j]; if (a.par >= 0 || b.par >= 0 || (a.grab && b.grab && a.grab.c.prise && b.grab.c.prise)) continue; const dy = b.y - a.y, S = K.H - 2 * K.R, oy = dy > S ? dy - S : dy < -S ? dy + S : 0;
+      const a = P[i], b = P[j]; if (a.par >= 0 || b.par >= 0 || (a.grab && b.grab && a.grab.c === b.grab.c)) continue; const dy = b.y - a.y, S = K.H - 2 * K.R, oy = dy > S ? dy - S : dy < -S ? dy + S : 0;
       const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, oy, dz), gap = d - .66; if (gap > .02) continue;
       const n = d > 1e-4 ? [dx / d, oy / d, dz / d] : [1, 0, 0];
       if (n[1] > .6) { b.ground = .034; } else if (n[1] < -.6) a.ground = .034;
       cons.push({ k: 'pp', a, b, n, l: 0, b0: gap > 0 ? -gap / h : Math.min(2, -gap * .1 / h) });
     }
     const L = this.links; // 4. chaîne
+    for (const p of P) { const V = [P[p.i - 1], P[p.i + 1]]; p.leve = p.ground > 0 && p.in.haul && p.par < 0 && !V.some(q => q && (q.y < p.y - 1 || q.pend > .1 && q.sauveur === p.i)) && V.some(q => q && q.y > p.y + 1.6 && (q.ground > 0 || q.grab)); } // debout en bas : E fait monter à la chaîne
     for (let i = 0; i < L.length; i++) {
       const e = L[i], a0 = P[i], b0 = P[i + 1], a = a0.par >= 0 ? P[a0.par] : a0, b = b0.par >= 0 ? P[b0.par] : b0, A = [a0.x, a0.y + K.TAILLE, a0.z], B = [b0.x, b0.y + K.TAILLE, b0.z]; if (a === b) { e.lam = 0; e.T *= .9; e.P = null; e.len = Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); continue; }
       e.P = this.wrap(a, b, A, B) || this.wrap(b, a, B, A); const M = e.P;
       let nA, nB, len;
       const u = (p, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); return d < .05 ? [[0, 0, 0], d] : [[(q[0] - p[0]) / d, (q[1] - p[1]) / d, (q[2] - p[2]) / d], d]; };
       if (M) { const s = u(A, M), t = u(B, M); nA = s[0]; nB = t[0]; len = s[1] + t[1]; } else { const s = u(A, B); nA = s[0]; nB = nA.map(v => -v); len = s[1]; }
-      const f = p => !(p.ko > 0) && (p.monte ? p.lien === i : p.in.haul && this.pulls(p, i)) ? K.TIRE : 0, F = f(a0) + f(b0); e.len = len;
-      if (F) { if (e.L > len + .05) e.L = Math.max(len, e.L - 6 * h); else if (e.T < (M ? Math.min(F, 38) : F)) e.L = Math.max(K.LMIN, e.L - (F > K.TIRE ? 2.2 : M ? 1.6 : 2) * h); }
+      const f = p => !(p.ko > 0) && (p.monte ? p.lien === i : (p.in.haul || p.grab?.aide) && this.pulls(p, i)) ? K.TIRE : 0; let F = f(a0) + f(b0); e.len = len;
+      const aide = f(a0) && f(b0); // Qui grimpe avec E y arrive seul, même chargé : celui du haut est calé le temps de la montée.
+      for (const [p, q, d] of [[a0, b0, -1], [b0, a0, 1]]) if (f(p) && (p.monte || p.leve) || q.grab && f(q) && p.pend > 0) { let n = 1; for (let j = p.i + d; P[j] && P[j].ground <= 0 && !P[j].grab; j += d) n++; F = Math.max(F, 24 * n + 12); if (q.ground > 0) { q.ancre = .1; q.poids = n; } }
+      if (F) { if (e.L > len + .05) e.L = Math.max(len, e.L - 6 * h); else if (e.T < (M && F <= 60 && !(a0.ancre > 0 || b0.ancre > 0) ? Math.min(F, 38) : F)) e.L = Math.max(K.LMIN, e.L - (aide ? 3.4 : 2) * h); }
       else if (e.T < 4) e.L = Math.min(this.lmax, e.L + 3 * h);
       e.w = (nA[0] || nA[1] || nA[2] ? 1 : 0) + (nB[0] || nB[1] || nB[2] ? 1 : 0);
       const C = len - e.L; e.on = C > -.12 && e.w > 0;
@@ -195,7 +200,7 @@ export class Sim {
       else if (c.k === 'f') c.p.push = Math.hypot(...c.l) / h;
       else if (c.k === 'g' && !c.p.grab?.c.prise && Math.hypot(...c.l) > c.cap * .999) { c.p.over = (c.p.over || 0) + h; if (c.p.over > .5) { c.p.grab = null; c.p.noGrab = .6; c.p.over = 0; } } else if (c.k === 'g') c.p.over = 0;
     }
-    for (const p of P) { if (p.par >= 0) continue; const v = Math.hypot(p.vx, p.vy, p.vz), m = 42; p.coince = p.ground <= 0 && !p.grab && Math.abs(p.vy) < .15 ? p.coince + h : p.ground > 0 && p.coince > .4 ? p.coince : 0; if (p.coince > .8) p.coince = 0; /* calé entre un bord et quelqu’un : il peut resauter */ if (v > m) { p.vx *= m / v; p.vy *= m / v; p.vz *= m / v; } p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h; const r = Math.hypot(p.x, p.z); if (r > 50) { p.x *= 50 / r; p.z *= 50 / r; } }
+    for (const p of P) { if (p.par >= 0) continue; const v = Math.hypot(p.vx, p.vy, p.vz), m = 42; p.coince = p.pend > 0 && this.tension(p.i) > 6 ? 0 : p.ground <= 0 && !p.grab && Math.abs(p.vy) < .15 ? p.coince + h : p.ground > 0 && p.coince > .4 ? p.coince : 0; if (p.coince > .8) p.coince = 0; /* calé entre un bord et quelqu’un : il peut resauter */ if (v > m) { p.vx *= m / v; p.vy *= m / v; p.vz *= m / v; } p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h; const r = Math.hypot(p.x, p.z); if (r > 50) { p.x *= 50 / r; p.z *= 50 / r; } }
     for (const p of P) if (p.par >= 0) { const q = P[p.par]; p.x = q.x; p.y = q.y + 1.32; p.z = q.z; p.vx = q.vx; p.vy = q.vy; p.vz = q.vz; p.yaw = q.yaw + 1.571; p.ground = q.ground; p.col = q.col; p.grab = null; }
   }
   // Pendu au bout de la chaîne : un voisin plus haut retient, et rien sous les pieds. E ou R fait grimper à la chaîne.
@@ -205,10 +210,24 @@ export class Sim {
       let haut = null, k = -1; if (p.ground <= 0 && !p.grab && p.par < 0) for (const j of [p.i - 1, p.i]) { const e = L[j], q = P[j === p.i ? p.i + 1 : j]; if (e && q && e.T > 5 && (e.P || q.y > p.y + .6) && (e.P ? e.P[1] : q.y) > p.y + .9 && (!haut || q.y > haut.y)) { haut = q; k = j; } }
       p.pend = haut ? Math.min(1, p.pend + h) : Math.max(0, Math.min(p.pend, .3) - h * 1.5); if (haut) { p.lien = k; p.sauveur = haut.i; }
       const e = L[p.lien], monte = p.pend > .15 && !(p.ko > 0) && (p.in.grab || p.in.haul); p.monte = monte; p.vL = p.pend > 0 && e ? (e.L - (p.L0 ?? e.L)) / h : 0; p.L0 = e?.L;
+      if (haut?.grab && !haut.grab.c.prise && p.pend > .15 && p.noGrab <= 0 && (monte || haut.in.haul || haut.grab.aide) && haut.y - p.y < 2.1) { const g = haut.grab; this.accoster(p, g.c, g.l, g.n, (p.x - haut.x) * g.n[2] - (p.z - haut.z) * g.n[0] < 0 ? -1 : 1); continue; }
       if (!haut || p.pend < .15 || !e.P) continue; const tire = !(haut.ko > 0) && haut.in.haul; p.reste = Math.max(0, e.P[1] - p.y - 1.9);
       const c = haut.col; if ((monte || tire) && c && haut.ground > 0 && e.P[1] - p.y < 2.2 && p.noGrab <= 0) { // arrivé au bord : on se hisse sur la plateforme
-        const q = closest(c, p.x, c.y + (c.t === 'c' || !c.pitch ? c.hy * .8 : 0), p.z), l = Math.hypot(q.n[0], q.n[2]); if (l > .3 && q.d > 0) { p.mn = [q.n[0] / l, 0, q.n[2] / l]; p.vy = 7.4 * Math.sqrt(p.g || 1); p.vx = -p.mn[0]; p.vz = -p.mn[2]; p.mantle = .55; p.noGrab = .5; p.pend = 0; p.hisse = .6; } }
+        const q = closest(c, p.x, c.y + (c.t === 'c' || !c.pitch ? c.hy * .8 : 0), p.z), l = Math.hypot(q.n[0], q.n[2]); if (l > .3 && q.d > 0 && c.t !== 's' && !c.pitch && !c.grimpe && this.sous(p)) this.accoster(p, c, toL(c, q.p[0], c.y + c.hy, q.p[2]), [q.n[0] / l, 0, q.n[2] / l], 0); else if (l > .3 && q.d > 0) { p.mn = [q.n[0] / l, 0, q.n[2] / l]; p.vy = 7.4 * Math.sqrt(p.g || 1); p.vx = -p.mn[0]; p.vz = -p.mn[2]; p.mantle = .55; p.noGrab = .5; p.pend = 0; p.hisse = .6; } }
     }
+  }
+  // Quelqu'un est-il en l'air, plus bas, au bout de la chaîne de p ?
+  sous(p) { return [this.players[p.i - 1], this.players[p.i + 1]].some(q => q && q.par < 0 && q.ground <= 0 && !q.grab && q.y < p.y - .8); }
+  // Arrivé en haut avec du monde dessous, ou sous un équipier agrippé : on s'accroche au rebord, à la première place libre.
+  accoster(p, c, gl, gn, cote) {
+    const g = { l: gl, n: gn }, a = toW(c, ...gl), pris = this.players.filter(o => o !== p && o.grab?.c === c).map(o => toW(c, ...o.grab.l)); let l = g.l, n = g.n;
+    const s = cote || 1;
+    for (let k = cote ? 2 : 1; k < 18; k++) {
+      const o = (k & 1 ? -s : s) * (k >> 1) * .6, x = a[0] + g.n[2] * o + c.x, z = a[2] - g.n[0] * o + c.z, r = closest(c, x + g.n[0] * .3, a[1] + c.y, z + g.n[2] * .3), w = [r.p[0] - c.x, a[1], r.p[2] - c.z], h = Math.hypot(r.n[0], r.n[2]);
+      if (r.d > .42 || h < .5 || pris.some(b => Math.hypot(b[0] - w[0], b[2] - w[2]) < .5)) continue;
+      l = toL(c, r.p[0], a[1] + c.y, r.p[2]); if (!c.grimpe) n = [r.n[0] / h, 0, r.n[2] / h]; break;
+    }
+    p.grab = { c, n, l: [...l], aide: !p.in.grab }; p.tenu = 0; p.pend = 0; p.vx *= .3; p.vz *= .3;
   }
   tension(i) { const l = this.links; return Math.max(i ? l[i - 1].T : 0, i < l.length ? l[i].T : 0); }
   // L'équipier qui pend au bout de la chaîne de p, s'il y en a un (le plus bas).
@@ -219,12 +238,12 @@ export class Sim {
     if (!(p.eT >= 0)) { p.eT = this.t; p.eSol = on; } if (p.ko > 0 || p.par >= 0 || !on && (!p.grab || p.grab.c.prise)) return false;
     if (this.pendant(p)) { p.eF = this.t + .3; return true; } if (p.eF > this.t) return true;
     // Appui long, sans bouger, avec un équipier debout plus bas : on le hisse aussi.
-    return on && p.eSol && this.t - p.eT > .3 && Math.hypot(I.x, I.z) < .1 && p.sur < 0 && !this.players.some(q => q.ko > 0 && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.7) && [this.players[p.i - 1], this.players[p.i + 1]].some(q => q && q.y < p.y - 1);
+    const V = [this.players[p.i - 1], this.players[p.i + 1]]; return on && p.eSol && this.t - p.eT > .3 && Math.hypot(I.x, I.z) < .1 && p.sur < 0 && !this.players.some(q => q.ko > 0 && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.7) && (V.some(q => q && q.y < p.y - 1) || V.some(q => q && q.y > p.y + 1.6));
   }
   // Un joueur tire vers lui le brin de l'équipier le plus en difficulté (le plus bas), ou celui qui le porte s'il pend.
   pulls(p, i) {
     const P = this.players, a = P[p.i - 1], b = P[p.i + 1]; if (!a || !b) return true;
-    const air = p.ground <= 0 && !p.grab, up = air ? (a.y > b.y ? a : b) : (a.y < b.y ? a : b); return (up === a ? p.i - 1 : p.i) === i;
+    const air = p.ground <= 0 && !p.grab || p.leve, up = air ? (a.y > b.y ? a : b) : (a.y < b.y ? a : b); return (up === a ? p.i - 1 : p.i) === i;
   }
   // La chaîne passe par-dessus le bord de la plateforme où se tient le joueur du haut.
   wrap(a, b, A, B) {

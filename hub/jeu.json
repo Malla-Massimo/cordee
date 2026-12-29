@@ -13,8 +13,8 @@
   "but": "Amenez toute la cordée à la hauteur choisie. Au sommet, c'est 3000 m.",
   "regles": [
     "Une chaîne vous relie, en file. Attends les autres avant de sauter.",
-    "Tu pends dans le vide ? Maintiens E pour grimper à la chaîne et te hisser sur le bord.",
-    "Un équipier pend ? Maintiens E pour le remonter. C'est plus rapide à deux.",
+    "Tu pends dans le vide ? Maintiens E : tu remontes tout seul, même sans aide.",
+    "Un équipier pend ? Maintiens E pour l'aider : il remonte plus vite.",
     "Campe-toi avec C pour ne pas te faire entraîner quand quelqu'un tombe.",
     "On ne meurt jamais et on ne réapparaît pas : on peut retomber jusqu'en bas, puis remonter.",
     "Aux panneaux, choisissez votre chemin : le raccourci est plus raide, l'autre plus tranquille.",

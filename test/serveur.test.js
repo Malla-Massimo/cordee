@@ -35,3 +35,27 @@ test('une seule touche : elle remonte l’équipier qui pend, sinon elle porte o
   pas(150, true); assert.ok(q.ground > 0 && q.y > 19.9); pas(5, false);
   q.ko = 5; q.x = p.x + 1; pas(5, true); assert.equal(p.sur, 1); assert.ok(!p.in.haul);
 });
+
+test('le dernier est accroché au bord : toute la cordée remonte, même en martelant saut', async () => {
+  const { Sim } = await import('../maquette/sim.js'), m = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (const n of [2, 4, 8]) for (const saut of [false, true]) {
+    const c = { t: 'b', x: 0, y: 58, z: 0, hx: 4, hy: 2, hz: 5, m, vx: 0, vy: 0, vz: 0, gl: 1, g: 1 };
+    const s = new Sim([c], n, i => i ? [4.75, 58.4 - 1.8 * i, .4, 0] : [4.4, 58.55, 0, 0], 4), P = s.players, haut = p => p.ground > 0 && p.y > 59;
+    for (let t = 0; t < 2400 && !P.every(haut); t++) {
+      P.forEach((p, i) => { p.in.grab = true; p.in.jump = saut && !!p.grab && t % 30 < 4; p.in.x = haut(p) && !s.pendant(p) && p.x > 2.5 - (i % 4) * .9 ? -.7 : 0; p.in.haul = s.tirer(p, true); }); s.step(1 / 60);
+    }
+    assert.ok(P.every(haut), `${n} joueurs, ${saut ? 'avec' : 'sans'} saut`);
+  }
+});
+
+test('on remonte seul avec E, sans aide, même avec toute la cordée dessous', async () => {
+  const { Sim } = await import('../maquette/sim.js'), m = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (const n of [2, 4, 8]) {
+    const c = { t: 'b', x: 0, y: 58, z: 0, hx: 4, hy: 2, hz: 5, m, vx: 0, vy: 0, vz: 0, gl: 1, g: 1 };
+    const s = new Sim([c], n, i => i ? [4.6, 60 - 1.8 * i, .2, 0] : [2, 60, 0, 0], 4), P = s.players, haut = p => p.ground > 0 && p.y > 59;
+    for (let t = 0; t < 1800 && !P.every(haut); t++) {
+      P.forEach((p, i) => { p.in.grab = i > 0; p.in.x = i && haut(p) && !s.pendant(p) && p.x > 2.4 - (i % 4) * .9 ? -.7 : 0; p.in.haul = s.tirer(p, p.in.grab); }); s.step(1 / 60);
+    }
+    assert.ok(P.every(haut), `${n} joueurs`);
+  }
+});

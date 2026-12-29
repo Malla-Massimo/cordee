@@ -26,7 +26,7 @@ export class Ligne {
     d.p.forEach((q, i) => {
       const p = s.players[i], tx = q[0] + q[3] * L, ty = q[1] + q[4] * L, tz = q[2] + q[5] * L, e = Math.hypot(tx - p.x, ty - p.y, tz - p.z), k = net || e > 2.2 ? 1 : i === this.moi ? .12 : .25;
       p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; p.z += (tz - p.z) * k; p.vx += (q[3] - p.vx) * k; p.vy += (q[4] - p.vy) * k; p.vz += (q[5] - p.vz) * k;
-      if (i !== this.moi) { const I = p.in, b = q[9]; I.x = q[7]; I.z = q[8]; I.run = !!(b & 1); I.jump = !!(b & 2); I.grab = !!(b & 4); I.haul = !!(b & 8); I.brace = !!(b & 16); I.frappe = !!(b & 32); p.yaw += ((q[6] - p.yaw + 9.4248) % 6.2832 - 3.1416) * .3; const g = q[10]; if (g && !p.grab && s.cols[g[0]]) p.grab = { c: s.cols[g[0]], l: g.slice(1, 4), n: g.slice(4, 7) }; else if (!g) p.grab = null; }
+      if (i === this.moi) { const g = q[10]; if (g && !p.grab && !p.in.grab && s.cols[g[0]]) p.grab = { c: s.cols[g[0]], l: g.slice(1, 4), n: g.slice(4, 7), aide: true }; } else { const I = p.in, b = q[9]; I.x = q[7]; I.z = q[8]; I.run = !!(b & 1); I.jump = !!(b & 2); I.grab = !!(b & 4); I.haul = !!(b & 8); I.brace = !!(b & 16); I.frappe = !!(b & 32); p.yaw += ((q[6] - p.yaw + 9.4248) % 6.2832 - 3.1416) * .3; const g = q[10]; if (g && !p.grab && s.cols[g[0]]) p.grab = { c: s.cols[g[0]], l: g.slice(1, 4), n: g.slice(4, 7), aide: !I.grab }; else if (!g) p.grab = null; }
       const x = q[11]; if (x) { if (x[0] > 0 && !(p.ko > 0)) p.grab = null; p.ko = x[0]; p.batte = x[1]; if (i !== this.moi || p.coup <= 0) p.coup = x[2]; p.sur = x[3]; p.abri = x[4]; } else { p.ko = p.batte = 0; p.sur = -1; }
     });
     s.players.forEach(p => p.par = -1); s.players.forEach(p => { if (p.sur >= 0 && s.players[p.sur]) s.players[p.sur].par = p.i; });
