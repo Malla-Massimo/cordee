@@ -14,7 +14,7 @@
   "regles": [
     "Une chaîne vous relie, en file. Attends les autres avant de sauter.",
     "Tu pends dans le vide ? Maintiens E pour grimper à la chaîne et te hisser sur le bord.",
-    "Un équipier pend ? Maintiens R pour le remonter. C'est plus rapide à deux.",
+    "Un équipier pend ? Maintiens E pour le remonter. C'est plus rapide à deux.",
     "Campe-toi avec C pour ne pas te faire entraîner quand quelqu'un tombe.",
     "On ne meurt jamais et on ne réapparaît pas : on peut retomber jusqu'en bas, puis remonter.",
     "Aux panneaux, choisissez votre chemin : le raccourci est plus raide, l'autre plus tranquille.",
@@ -25,8 +25,7 @@
     { "action": "Regarder", "ordinateur": "Souris", "telephone": "Glisser le doigt" },
     { "action": "Courir", "ordinateur": "Maj", "telephone": "Pousser le rond à fond" },
     { "action": "Sauter, ou se hisser", "ordinateur": "Espace", "telephone": "Sauter" },
-    { "action": "S'agripper, grimper à la chaîne, porter", "ordinateur": "E", "telephone": "Agripper" },
-    { "action": "Remonter un équipier", "ordinateur": "R", "telephone": "Tirer" },
+    { "action": "S'agripper, grimper à la chaîne, remonter ou porter un équipier", "ordinateur": "E", "telephone": "Saisir" },
     { "action": "Se camper pour tenir bon", "ordinateur": "C", "telephone": "Camper" },
     { "action": "Frapper avec une batte", "ordinateur": "F", "telephone": "Frapper" }
   ],

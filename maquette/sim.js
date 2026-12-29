@@ -109,7 +109,7 @@ export class Sim {
       if (!p.batte && !p.robot && this.level?.battes) for (const b of this.level.battes) if (Math.abs(b.y - p.y) < 1.2 && Math.hypot(b.x - p.x, b.z - p.z) < .9 && !(this.battes.get(b.i) > this.t)) { p.batte = 3; this.battes.set(b.i, this.t + 120); p.dit = 'batte'; break; }
       if (f && p.batte > 0 && p.coup <= 0 && !p.grab) { p.coup = .45; const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); let v = null, vd = 1.9; for (const q of P) if (q !== p && q.par < 0) { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d < vd && Math.abs(q.y - p.y) < 1.3 && (dx * fx + dz * fz) / (d || 1) > .15) { v = q; vd = d; } }
         if (v && this.assommer(v, 10)) { p.batte--; v.vx += fx * 3.5; v.vz += fz * 3.5; v.vy += 3; } }
-      if (g && p.sur >= 0) this.poser(p); else if (g && p.ground > 0 && p.par < 0) { let v = null, vd = 1.7; for (const q of P) if (q !== p && q.ko > 0 && q.par < 0 && q.sur < 0) { const d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); if (d < vd) { v = q; vd = d; } } if (v) { p.sur = v.i; v.par = p.i; } }
+      if (g && this.pendant(p)) ; /* remonter passe avant porter */ else if (g && p.sur >= 0) this.poser(p); else if (g && p.ground > 0 && p.par < 0) { let v = null, vd = 1.7; for (const q of P) if (q !== p && q.ko > 0 && q.par < 0 && q.sur < 0) { const d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); if (d < vd) { v = q; vd = d; } } if (v) { p.sur = v.i; v.par = p.i; } }
     }
   }
   sub(h) {
@@ -211,6 +211,16 @@ export class Sim {
     }
   }
   tension(i) { const l = this.links; return Math.max(i ? l[i - 1].T : 0, i < l.length ? l[i].T : 0); }
+  // L'équipier qui pend au bout de la chaîne de p, s'il y en a un (le plus bas).
+  pendant(p) { let v = null; for (const q of [this.players[p.i - 1], this.players[p.i + 1]]) if (q && q.pend > .15 && !q.grab && q.par < 0 && q.sauveur === p.i && (!v || q.y < v.y)) v = q; return v; }
+  // Une seule touche : dit si elle doit tirer la chaîne. Sinon elle agrippe, grimpe ou porte.
+  tirer(p, e) {
+    const on = p.ground > 0, I = p.in; if (!e) { p.eT = -1; p.eF = 0; return false; }
+    if (!(p.eT >= 0)) { p.eT = this.t; p.eSol = on; } if (p.ko > 0 || p.par >= 0 || !on && (!p.grab || p.grab.c.prise)) return false;
+    if (this.pendant(p)) { p.eF = this.t + .3; return true; } if (p.eF > this.t) return true;
+    // Appui long, sans bouger, avec un équipier debout plus bas : on le hisse aussi.
+    return on && p.eSol && this.t - p.eT > .3 && Math.hypot(I.x, I.z) < .1 && p.sur < 0 && !this.players.some(q => q.ko > 0 && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.7) && [this.players[p.i - 1], this.players[p.i + 1]].some(q => q && q.y < p.y - 1);
+  }
   // Un joueur tire vers lui le brin de l'équipier le plus en difficulté (le plus bas), ou celui qui le porte s'il pend.
   pulls(p, i) {
     const P = this.players, a = P[p.i - 1], b = P[p.i + 1]; if (!a || !b) return true;

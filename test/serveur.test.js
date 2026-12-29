@@ -25,3 +25,13 @@ test('on s’arrête net en lâchant les touches après un saut, même sur la gl
     assert.ok(p.x - x < .3, `glisse de ${(p.x - x).toFixed(2)} m`);
   }
 });
+
+test('une seule touche : elle remonte l’équipier qui pend, sinon elle porte ou agrippe', async () => {
+  const { Sim } = await import('../maquette/sim.js'), m = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const c = { t: 'b', x: 0, y: 19.5, z: 0, hx: 4, hy: .5, hz: 5, m, vx: 0, vy: 0, vz: 0, gl: 1, g: 1 };
+  const s = new Sim([c], 2, i => i ? [4.6, 19.5, 0, 0] : [2.5, 20, 0, 0], 4), [p, q] = s.players;
+  const pas = (n, e) => { while (n--) { p.in.grab = e; p.in.haul = s.tirer(p, e); s.step(1 / 60); } };
+  p.in.brace = true; pas(60, false); assert.ok(q.pend > 0 && !p.in.haul); p.in.brace = false; pas(5, true); assert.ok(p.in.haul);
+  pas(150, true); assert.ok(q.ground > 0 && q.y > 19.9); pas(5, false);
+  q.ko = 5; q.x = p.x + 1; pas(5, true); assert.equal(p.sur, 1); assert.ok(!p.in.haul);
+});
