@@ -2,6 +2,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import crypto from 'node:crypto'; import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Salle, nomPropre } from './salle.js';
+import { preparer } from './tours.js';
 const PORT = +process.env.PORT || 3000, MAX = +process.env.MAX_SALLES || 30, RAC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../maquette');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' }, F = new Map();
 for (const f of fs.readdirSync(RAC, { recursive: true })) { const p = path.join(RAC, f), t = MIME[path.extname(f)]; if (t && fs.statSync(p).isFile()) { const b = fs.readFileSync(p); F.set('/' + f.split(path.sep).join('/'), { b, z: zlib.gzipSync(b), t, e: '"' + crypto.createHash('sha1').update(b).digest('hex').slice(0, 16) + '"' }); } }
@@ -45,5 +46,5 @@ wss.on('connection', ws => {
 let t0 = performance.now(), acc = 0;
 const horloge = setInterval(() => { const t = performance.now(); acc = Math.min(acc + t - t0, 100); t0 = t; while (acc >= 1000 / 60) { acc -= 1000 / 60; for (const s of salles.values()) { try { s.avancer(); } catch (e) { console.error('salle', s.code, e); salles.delete(s.code); s.membres.forEach(m => m.ws?.close(1011)); } } } for (const s of salles.values()) if (!s.membres.length && Date.now() - s.vide > GARDE) salles.delete(s.code); }, 8);
 const pouls = setInterval(() => { for (const w of wss.clients) { if (!w.vivant) { w.terminate(); continue; } w.vivant = false; w.ping(); } }, 15000);
-srv.listen(PORT, () => console.log(`Cordée écoute sur le port ${PORT}`));
+srv.listen(PORT, () => { console.log(`Cordée écoute sur le port ${PORT}`); preparer(); });
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { clearInterval(horloge); clearInterval(pouls); for (const w of wss.clients) w.close(1001); srv.close(() => process.exit(0)); setTimeout(() => process.exit(0), 1500).unref(); });

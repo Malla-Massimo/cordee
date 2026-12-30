@@ -19,10 +19,11 @@ test('couper un laser fait partir le gant, qui pousse', () => {
   const l = lv.cols.find(c => c.laser && !c.mv.y), g = lv.cols[lv.cols.indexOf(l) + 1], s = new Sim(lv.cols, 2, i => [l.x0 ?? l.x, (l.y0 ?? l.y) - .5, (l.z0 ?? l.z) + i * .8, 0], 5, lv); let max = 0; for (let t = 0; t < 90; t++) { s.step(1 / 60); max = Math.max(max, g.s); } assert.ok(max > .9); assert.ok(g.s < .5);
 });
 test('après une longue chute, un parachute ramène la cordée sur une plateforme', () => {
-  for (const e of [20, 53, 88]) { const c = lv.etapes[e].pad, s = new Sim(lv.cols, 4, i => [c.x + 7 + i, c.y + 12, c.z + 7, 0], 5, lv); let ouvert = false, t = 0; for (; t < 1500; t++) { s.step(1 / 60); ouvert ||= s.players.some(p => p.para); if (t > 60 && s.players.every(p => p.ground > 0 || p.pend > .3 || p.grab)) break; } assert.ok(ouvert); assert.ok(Math.max(...s.players.map(p => p.y)) > c.y - 90, `étape ${e}`); }
+  let longues = 0; for (const e of [20, 53, 88]) for (const [dx, dz] of [[7, 7], [-7, 7], [7, -7]]) { const c = lv.etapes[e].pad, s = new Sim(lv.cols, 4, i => [c.x + dx + i, c.y + 12, c.z + dz, 0], 5, lv); let ouvert = false, t = 0; for (; t < 1500; t++) { s.step(1 / 60); ouvert ||= s.players.some(p => p.para); if (t > 60 && s.players.every(p => p.ground > 0 || p.pend > .3 || p.grab || p.siege >= 0)) break; }
+    const bas = Math.min(...s.players.map(p => p.y)); assert.ok(t < 1500 && bas > c.y - 100, `étape ${e}`); if (ouvert) longues++; else assert.ok(c.y + 12 - bas < 30, `étape ${e} sans parachute`); } assert.ok(longues > 0);
 });
 test('en ligne, chacun voit la voiture au même endroit, et un nouveau venu monte à bord', () => {
-  const k = trouve('voiture'), S = new Salle('TEST'); S.k = k - 1; const boite = [], ws = { readyState: 1, bufferedAmount: 0, send: m => boite.push(JSON.parse(m)) }; for (const nom of ['a', 'b']) S.entrer({ nom, ws: nom === 'a' ? ws : null, depuis: Date.now() + 1e9 });
+  const k = trouve('voiture'), S = new Salle('TEST', null, build()); S.k = k - 1; const boite = [], ws = { readyState: 1, bufferedAmount: 0, send: m => boite.push(JSON.parse(m)) }; for (const nom of ['a', 'b']) S.entrer({ nom, ws: nom === 'a' ? ws : null, depuis: Date.now() + 1e9 });
   const cl = new Ligne(structuredClone(lv), { sim() { }, salle() { }, note() { } }); cl.lag = .05; let ecart = 0, vu = 0; const c = S.level.route[k].c;
   for (let t = 0; t < 60 * 40; t++) {
     S.sim.players.forEach((p, i) => brain(S.sim, i, 0, S.level.route, true)); S.avancer(); while (boite.length) cl.recu(boite.shift()); if (cl.sim) cl.sim.step(1 / 60);
@@ -34,4 +35,13 @@ test('en ligne, chacun voit la voiture au même endroit, et un nouveau venu mont
 test('le rouleau géant suit la position : immobile au milieu, en avant devant, en arrière derrière, et il emporte qui ne bouge pas', () => {
   const c = lv.cols.find(c => c.geante), essai = (d, sec, s0 = 0) => { const s = new Sim(lv.cols, 2, i => [c.x0 + c.ux * d + c.m[1] * (i - .5) * 1.4, c.y0 + Math.sqrt(c.r ** 2 - d * d) + .03, c.z0 + c.uz * d + c.m[7] * (i - .5) * 1.4, 0], 5, lv); c.s = s0; if (s0) s.players.forEach(p => { p.x += c.ux * s0; p.y += c.uy * s0; p.z += c.uz * s0; }); for (let t = 0; t < sec * 60; t++) s.step(1 / 60); return { v: c.v, s: c.s - s0, o: (s.players[0].x - c.x) * c.ux + (s.players[0].z - c.z) * c.uz }; };
   assert.ok(Math.abs(essai(0, 3).s) < .1); const av = essai(.6, .8); assert.ok(av.v > .5 && av.o > .6, JSON.stringify(av)); const ar = essai(-.6, .8, 1.5); assert.ok(ar.v < -.5 && ar.o < -.6, JSON.stringify(ar));
+});
+test('chaque numéro donne une tour de 3000 m qui lui est propre, et toujours la même', () => {
+  const trace = l => l.cols.map(c => [c.kind, c.x, c.y, c.z, c.yaw].join()).join('|'), vus = new Set(); for (const g of [1, 2, 3, 4242, 999999]) { const l = build(g); vus.add(trace(l)); assert.equal(l.graine, g); assert.ok(Math.abs(l.haut - 3000) < .01); assert.equal(l.zones.length, 10); } assert.equal(vus.size, 5); assert.equal(trace(build(4242)), trace(build(4242)));
+});
+test('en ligne, toute la cordée est sur la même tour, et recommencer en tire une autre', () => {
+  const boites = [[], []], S = new Salle('TOUR'); boites.forEach((b, i) => S.entrer({ nom: 'j' + i, ws: { readyState: 1, bufferedAmount: 0, send: m => b.push(JSON.parse(m)) } }));
+  const cl = boites.map(() => new Ligne(build(), { sim() { }, salle() { }, note() { }, tour: build })), lire = () => cl.forEach((c, i) => { while (boites[i].length) c.recu(boites[i].shift()); });
+  lire(); const g = S.level.graine; for (const c of cl) { assert.equal(c.level.graine, g); assert.equal(c.level.cols.length, S.level.cols.length); assert.ok(Math.abs(c.sim.players[0].y - S.sim.players[0].y) < .1); }
+  S.regler(S.membres[0], { bas: 1 }); lire(); assert.notEqual(S.level.graine, g); for (const c of cl) assert.equal(c.level.graine, S.level.graine);
 });

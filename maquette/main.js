@@ -1,12 +1,15 @@
 import { Sim, K, mat, brain, rank, chemin, closest } from './sim.js';
-import { build, spawnAt, reprise, poserSur, ZONES } from './level.js';
+import { build, nouvelle, spawnAt, reprise, poserSur } from './level.js';
 import { Vue, JOUEURS } from './render.js';
 import { Ligne } from './enligne.js';
-const $ = i => document.getElementById(i), level = build(), vue = new Vue($('c'));
+const $ = i => document.getElementById(i), vue = new Vue($('c'));
 let mem = {}; try { mem = JSON.parse(localStorage.getItem('cordee') || '{}') || {}; } catch { }
 const S = { rendu: 'papier', qual: 'auto', n: 4, lg: 5, bots: 'suivent', ...mem, mode: 'grimpe', zi: 0 };
-S.style = S.rendu === 'cine' ? 'cine' : 'papier'; S.haut = Math.min(3000, Math.max(0, +S.haut || 0)); S.ici = Math.min(level.route.length - 1, Math.max(0, S.ici | 0)); S.n = Math.min(8, Math.max(2, S.n | 0 || 4));
-const sauve = () => { try { localStorage.setItem('cordee', JSON.stringify({ rendu: S.style, qual: S.qual, n: S.n, lg: S.lg, bots: S.bots, nom: S.nom, haut: S.haut, ici: S.ici })); } catch { } };
+S.style = S.rendu === 'cine' ? 'cine' : 'papier'; S.haut = Math.min(3000, Math.max(0, +S.haut || 0)); S.ici = Math.max(0, S.ici | 0); S.graine |= 0; S.icih = +S.icih || 0; S.n = Math.min(8, Math.max(2, S.n | 0 || 4));
+let level = build(+new URLSearchParams(location.search).get('tour') || nouvelle()); // une tour différente à chaque partie, ou celle demandée par ?tour=
+function tour(g = nouvelle()) { if (g !== level.graine) { level = build(g); vue.construire(S.style, level); vue.persos(sim.players.length); vue.noeuds = null; } return level; }
+const changer = (t, f) => { note(t, 0); setTimeout(() => { f(); peindre(); note(''); }, 40); }; // le message s'affiche avant que la page se fige un instant
+const sauve = () => { try { localStorage.setItem('cordee', JSON.stringify({ rendu: S.style, qual: S.qual, n: S.n, lg: S.lg, bots: S.bots, nom: S.nom, haut: S.haut, ici: S.ici, icih: S.icih, graine: S.graine })); } catch { } };
 let sim, lead = 0, demo = true, yaw = 0, pitch = .3, dist = 9, libre = 0, vu = 0, pic = 0, sauv = 0, stag = 0, haute = 0, gagne = false; const cam = { x: 0, y: 5, z: 20, tx: 0, ty: 0, tz: 0 }, T = {}, touch = { x: 0, z: 0 };
 
 const ACT = [['◀ court', -1, 1], ['◀ marche', -1, 0], ['immobile', 0, 0], ['campé', 0, 2], ['marche ▶', 1, 0], ['court ▶', 1, 1]];
@@ -28,7 +31,7 @@ const yawAuto = () => {
   else { const k = Math.max(0, rank(p)), R = l.route, F = R[k]?.c.fourche && !p.voie ? R[R[k].c.fourche.b].c : null, V = p.voie ? chemin(sim, lead, lead) : R; if (R[k]?.c.gare && R[k + 1].c.course) { const P = R[k + 1].c.course.P; x = P.X[3] - p.x; z = P.Z[3] - p.z; } else if (F) { x = F.x - p.x; z = F.z - p.z; } else { x = z = 0; [[1, .8], [2, 1], [3, .5]].forEach(([d, w]) => { const c = (V[k + d] || R[R.length - 1]).c, u = c.x - p.x, v = c.z - p.z, n = Math.hypot(u, v) || 1; x += u / n * w; z += v / n * w; }); } }
   return Math.hypot(x, z) < .2 ? yaw : Math.atan2(-x, -z);
 };
-let recul = 99, zoom = 1; const FINS = new Set(['belier', 'surgi', 'piston', 'helice', 'bloc', 'os', 'grillage']), gene = c => !(c.sol || c.boule || c.prise || c.grimpe || c.fant || FINS.has(c.kind) || c.mv?.f === 'port'); // ce qui peut cacher le grimpeur
+let recul = 99, zoom = 1; const FINS = new Set(['conduit', 'brique', 'etage', 'pale', 'planche', 'godet', 'cabine', 'cage', 'suspendu', 'mat', 'colonne', 'rouage', 'tuyau', 'balance', 'belier', 'surgi', 'piston', 'helice', 'bloc', 'os', 'grillage']), gene = c => !(c.sol || c.boule || c.prise || c.grimpe || c.fant || FINS.has(c.kind) || c.mv?.f === 'port'); // ce qui peut cacher le grimpeur
 function place(k) {
   if (S.mode === 'force') { const m = sim.players.reduce((a, p) => a + p.x, 0) / sim.players.length; cam.tx += (m - cam.tx) * k; const L = innerWidth / innerHeight; cam.x = cam.tx + 2; cam.y = 5; cam.z = Math.max(13, 23 / Math.max(L, .5)); const cache = ($('force').offsetHeight + 24) / innerHeight; cam.ty = 5 - cam.z * Math.tan(Math.atan(4 / cam.z) + Math.atan(cache * Math.tan(vue.cam.fov * .00873))); cam.tz = 0; return; }
   const p = sim.players[lead], tx = p.x, ty = p.y + 1, tz = p.z; cam.tx += (tx - cam.tx) * k; cam.ty += (ty - cam.ty) * k; cam.tz += (tz - cam.tz) * k;
@@ -56,19 +59,19 @@ function boucle(now) {
   while (acc >= 1 / 60) { commandes(); sim.step(1 / 60); acc -= 1 / 60; }
   if (S.mode !== 'force') {
     const P = sim.players, p = P[lead], y = Math.max(0, Math.round(p.y)); let e = 0; level.etapes.forEach((E, i) => { if (p.y > E.base - 1) e = i; });
-    if (level.etapes[e].zone !== level.etapes[S.zi].zone && p.ground > 0) { const m = e > S.zi; S.zi = e; if (m && S.mode === 'grimpe') note(`Nouveau thème : ${ZONES[level.etapes[e].zone].nom}`); peindre(); } else if (p.ground > 0) S.zi = e;
+    if (level.etapes[e].zone !== level.etapes[S.zi].zone && p.ground > 0) { const m = e > S.zi; S.zi = e; if (m && S.mode === 'grimpe') note(`Nouveau thème : ${level.zones[level.etapes[e].zone].nom}`); peindre(); } else if (p.ground > 0) S.zi = e;
     if (!demo) { // tout se joue sur la hauteur : on garde le record, et la position pour reprendre plus tard
       if (p.y > S.haut) S.haut = Math.min(3000, p.y); if (p.siege >= 0) pic = p.y; else if (p.ground > 0 || p.grab) { if (pic - p.y > 12) note(`Chute de ${Math.round(pic - p.y)} m. On remonte !`, 3500); pic = p.y; }
-      if ((sauv += dt) > 3) { sauv = 0; if (S.mode === 'grimpe' && P.some(q => q.ground > 0)) S.ici = Math.max(0, rank(p)); sauve(); }
+      if ((sauv += dt) > 3) { sauv = 0; if (S.mode === 'grimpe' && P.some(q => q.ground > 0)) { const k = reprise(level, Math.max(0, rank(p))); if (k > 6 || S.graine === level.graine) Object.assign(S, { ici: k, icih: level.route[k].top, graine: level.graine }); } sauve(); }
       if (DITS[p.dit]) { note(DITS[p.dit], 3200); p.dit = ''; }
       if (p.dit === 'batte') { p.dit = ''; note('Une batte ! F pour assommer un équipier, 3 coups.', 4500); } if (p.ko > 1.5 && !p.vuKo) note('Assommé ! Tes équipiers peuvent te porter.', 3500); p.vuKo = p.ko > 0; $('b-frappe').hidden = !(p.batte > 0);
       if (p.sur < 0 && !p.ko && p.ground > 0 && P.some(q => q !== p && q.ko > 1.5 && q.par < 0 && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.7)) { if (!p.vuPorte) note('E pour porter ton équipier'); p.vuPorte = true; } else if (!P.some(q => q.ko > 0)) p.vuPorte = false;
     }
     if (S.mode === 'grimpe' && !gagne && P.every(p => p.ground > 0 && p.y > level.haut - .3)) { gagne = true; note('3000 m ! Toute la cordée est au sommet.', 12000); }
-    if (demo) { stag += dt; const m = Math.max(...P.map(rank)); if (m > haute) { haute = m; stag = 0; } if (stag > 40 || (gagne && stag > 12)) partir(gagne ? 0 : S.zi); }
+    if (demo) { stag += dt; const m = Math.max(...P.map(rank)); if (m > haute) { haute = m; stag = 0; } if (stag > 40 || (gagne && stag > 12)) { if (gagne) tour(); partir(gagne ? 0 : S.zi); } }
     libre += dt; const pd = P[lead].pend > .4; if (pd && libre > 1) pitch += (.12 - pitch) * Math.min(1, dt * 1.5); else if (!pd && libre > 4) pitch += (.3 - pitch) * Math.min(1, dt * .7); const roule = P[lead].siege >= 0 && libre > 1.2; if (roule) pitch += (.34 - pitch) * Math.min(1, dt); if (demo || roule || (pd && libre > 1) || (libre > 4 && Math.hypot(P[lead].vx, P[lead].vz) > 1.5)) { let d = (yawAuto() - yaw + 9.4248) % 6.2832 - 3.1416; yaw += d * Math.min(1, dt * (roule ? 3.4 : pd ? 2.2 : demo ? 1.4 : .9)); }
     if (img % 5 === 0) geste(P, p);
-    $('alt').textContent = y + ' m sur 3000'; $('zone').textContent = `Thème ${ZONES[level.etapes[e].zone].nom}` + (S.haut >= 1 ? `, record ${Math.round(S.haut)} m` : '');
+    $('alt').textContent = y + ' m sur 3000'; $('zone').textContent = `Thème ${level.zones[level.etapes[e].zone].nom}` + (S.haut >= 1 ? `, record ${Math.round(S.haut)} m` : '');
   } else {
     let g = 0, d = 0, v = 0; sim.players.forEach((p, i) => { const a = ACT[eq[i]][1]; if (a < 0) g += p.push; else if (a > 0) d += p.push; v += p.vx / sim.players.length; });
     let ig = 0, id = 0; sim.players.forEach((p, i) => { if (!ACT[eq[i]][1]) { if (d > g) ig += p.push; else id += p.push; } }); g += ig; d += id; vu += (v - vu) * .04; barre.g += (g - barre.g) * .1; barre.d += (d - barre.d) * .1;
@@ -86,13 +89,18 @@ function geste(P, p) {
   const aBord = p.siege >= 0 && sim.cols[p.siege], L = p.ground > 0 && p.col?.lance;
   if (demo || p.ko > 0 || p.par >= 0) ;
   else if (aBord) { const n = P.filter(q => q.siege === p.siege).length, v = aBord, seul = P.length - n;
-    if (v.v === 0) { t = seul ? `On attend la cordée : ${n} sur ${P.length} à bord` : 'C’est parti !'; c = 'attends'; } else if (v.v === 1 && v.s < 60) { if (v.kind === 'train') { c = 'cotes'; t = 'Penchez-vous tous du même côté'; q = 'et sautez ensemble au-dessus des barrières'; } else if (p.place === 0) { c = 'volant'; t = 'Tu conduis !'; q = 'Maj pour foncer, vise les tremplins pour passer les trous'; } else { c = 'jump'; t = 'Sautez ensemble pour faire bondir la voiture'; q = `${nomDe(P.find(q => q.siege === p.siege && q.place === 0)?.i ?? lead)} conduit`; } } }
+    if (v.v === 0) { t = seul ? `On attend la cordée : ${n} sur ${P.length} à bord` : 'C’est parti !'; c = 'attends'; } else if (v.v === 1 && v.s < 60) { if (v.kind === 'train') { c = 'cotes'; t = 'Changez de voie, tous du même côté'; q = 'et sautez ensemble au-dessus des barrières'; } else if (p.place === 0) { c = 'volant'; t = 'Tu conduis !'; q = 'Maj pour foncer, vise les tremplins pour passer les trous'; } else { c = 'jump'; t = 'Sautez ensemble pour faire bondir la voiture'; q = `${nomDe(P.find(q => q.siege === p.siege && q.place === 0)?.i ?? lead)} conduit`; } } }
   else if (p.ground > 0 && p.col?.geante) { const g = p.col, o = (p.x - g.x) * g.ux + (p.z - g.z) * g.uz; c = 'volant'; t = g.s > g.L - .3 ? 'Saute en face !' : o > .9 ? 'Trop en avant, recule !' : o < -.35 ? 'Trop en arrière, avance !' : 'Un pas en avant pour le faire rouler'; q = 'puis reviens vers le milieu pour rester dessus'; }
+  else if (p.plane > 0 && !p.grab) { c = 'jump'; t = 'Tu flottes ! Saute vers le ventilo suivant'; q = 'avance dans le vide, le souffle te porte'; }
+  else if (p.ground > 0 && p.col?.mv?.f === 'fleche') { c = 'attends'; t = 'La grue tourne, reste dessus'; q = 'et saute quand la suite est en face'; }
+  else if (p.ground > 0 && p.col?.court) { c = 'volant'; t = p.col.s > .97 ? 'En haut ! Saute' : 'Cours, tous ensemble'; q = p.col.s > .97 ? '' : 'la roue monte tant que vous courez'; }
+  else if (p.ground > 0 && (p.col?.duo || p.col?.duo2)) { c = 'attends'; t = 'La nacelle la plus lourde descend'; q = 'répartissez-vous pour monter les uns les autres'; }
+  else if (p.ground > 0 && p.col?.fragile) { c = 'cours'; t = 'La planche va céder, avance !'; }
   else if (L) { const n = P.filter(q => q.col === p.col).length; c = 'attends'; t = n < P.length ? `Montez tous dessus : ${n} sur ${P.length}` : 'Tenez-vous prêts…'; } else if (haut) { const r = reste(p), aide = haut.in.haul && !(haut.ko > 0); c = 'grab'; t = p.monte ? `Tu grimpes à la chaîne, ${m(r)}` : `Maintiens pour grimper à la chaîne, ${m(r)}`; q = aide ? `${nomDe(p.sauveur)} te remonte aussi` : `${nomDe(p.sauveur)} te retient`; part = 1 - Math.min(1, r / sim.lmax); if (p.monte) c += ' ok'; }
   else if (p.grab) { const g = p.grab.c, bas = [P[lead - 1], P[lead + 1]].find(q => q?.pend > .25 && q.y < p.y - .8); if (g.prise) ; else if (bas) { c = 'grab ok'; t = `Tu tiens ${nomDe(bas.i)}, garde la touche`; q = 'Il ou elle va s’accrocher à côté de toi'; } else if (g.grimpe) { c = 'jump'; t = 'Avance pour grimper, puis saute en haut'; } else { c = 'jump'; t = 'Appuie pour te hisser'; q = 'ou avance vers le bord'; } }
   else if (p.ground > 0) { const v = [P[lead - 1], P[lead + 1]].filter(q => q && q.pend > .25 && !q.grab && P[q.sauveur] === p).sort((a, b) => a.y - b.y)[0]; if (v) { const r = reste(v); c = 'grab'; t = p.in.haul ? `Tu remontes ${nomDe(v.i)}, ${m(r)}` : `Maintiens pour aider ${nomDe(v.i)} à remonter, ${m(r)}`; part = 1 - Math.min(1, r / sim.lmax); if (p.in.haul) c += ' ok'; } else if (Math.hypot(p.in.x, p.in.z) < .1 && !(p.sur >= 0)) { const h = [P[lead - 1], P[lead + 1]].find(q => q && q.y > p.y + 1.6 && (q.ground > 0 || q.grab)); if (h) { c = p.leve ? 'grab ok' : 'grab'; t = `Maintiens pour monter vers ${nomDe(h.i)}`; } } }
   const f = p.ground > 0 && p.col?.fourche; if (!demo && f && p.fvu !== p.col.i) { p.fvu = p.col.i; note(`Tout droit : le raccourci, plus raide. À ${f.s > 0 ? 'droite' : 'gauche'} : le chemin tranquille.${f.trois ? ` À ${f.s > 0 ? 'gauche' : 'droite'} : un détour.` : ''}`, 5500); }
-  const cle = [t, c, q].join('|'), k = c.split(' ')[0]; if (part != null) $('gb').style.transform = `scaleX(${part})`; if (cle === gV) return; gV = cle; const G = $('geste'); G.hidden = !t; G.className = c.includes('ok') ? 'ok' : ''; if (t) { $('gk').textContent = doigt ? { grab: 'Saisir', jump: 'Sauter', volant: 'Rond', cotes: 'Rond', attends: '…' }[k] : { grab: 'E', jump: 'Espace', volant: 'ZQSD', cotes: 'Q ou D', attends: '…' }[k]; $('gt').textContent = t; $('gq').textContent = q || ''; $('gq').hidden = !q; $('gr').hidden = part == null; }
+  const cle = [t, c, q].join('|'), k = c.split(' ')[0]; if (part != null) $('gb').style.transform = `scaleX(${part})`; if (cle === gV) return; gV = cle; const G = $('geste'); G.hidden = !t; G.className = c.includes('ok') ? 'ok' : ''; if (t) { $('gk').textContent = doigt ? { grab: 'Saisir', jump: 'Sauter', volant: 'Rond', cotes: 'Rond', cours: 'Rond', attends: '…' }[k] : { grab: 'E', jump: 'Espace', volant: 'ZQSD', cotes: 'Q ou D', cours: 'Maj', attends: '…' }[k]; $('gt').textContent = t; $('gq').textContent = q || ''; $('gq').hidden = !q; $('gr').hidden = part == null; }
   document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('vif', !!t && b.dataset.t === k));
 }
 const DITS = { laser: 'Laser touché : le gant part !', envol: 'Accrochez-vous !', remorque: 'Raté ! On vous repose sur la piste.', para: 'Parachute ouvert.' };
@@ -103,15 +111,15 @@ if (HUB) document.body.classList.add('hub'); const accueil = v => { $('accueil')
 const lien = () => location.href.split(/[?#]/)[0] + '?salle=' + ligne.code;
 function rejoindre(msg) {
   S.nom = $('nom').value.trim(); sauve(); if (!S.nom) { $('err').textContent = 'Choisis d’abord un nom.'; $('nom').focus(); return; } if (ligne) ligne.quitter(); $('err').textContent = 'Connexion…';
-  const l = ligne = new Ligne(level, { note, erreur: t => { $('err').textContent = t; }, salle: () => { if (l.sim) entrer(); }, sim: () => entrer(true),
+  const l = ligne = new Ligne(level, { note, erreur: t => { $('err').textContent = t; }, salle: () => { if (l.sim) entrer(); }, sim: () => entrer(true), tour: g => { neuve = true; return tour(g); },
     coupe: () => { if (S.mode === 'ligne' && ligne === l) { S.mode = 'grimpe'; demo = true; partir(0); peindre(); note('Déconnecté du serveur.', 5000); } else if (ligne === l && !$('err').textContent.includes('.')) $('err').textContent = 'Le serveur ne répond pas.'; } });
   l.nom = S.nom; l.ouvrir({ ...msg, nom: S.nom });
 }
 function rejoindreHub() {
-  const cle = sessionStorage.cle ??= crypto.getRandomValues(new Uint32Array(4)).join('-'), o = HUB.options || {}, m = HUB.moi, l = ligne = new Ligne(level, { note, erreur: t => note(t, 0), salle: () => { if (l.sim) entrer(); }, sim: () => entrer(true), coupe: () => { } });
+  const cle = sessionStorage.cle ??= crypto.getRandomValues(new Uint32Array(4)).join('-'), o = HUB.options || {}, m = HUB.moi, l = ligne = new Ligne(level, { note, erreur: t => note(t, 0), salle: () => { if (l.sim) entrer(); }, sim: () => entrer(true), tour: g => { neuve = true; return tour(g); }, coupe: () => { } });
   l.nom = m.nom; l.hub = { a: 'hub', partie: String(HUB.partie), id: String(m.id), cle, nom: m.nom, depart: +o.depart || 0, but: +o.but || 0, lg: +o.chaine || 5 }; l.ouvrir(l.hub); note('On s’encorde…', 0);
 }
-function entrer() { const prem = S.mode !== 'ligne'; S.mode = 'ligne'; demo = false; sim = ligne.sim; lead = ligne.moi; const noms = ligne.joueurs.map(j => j.nom); if (sim.players.length !== noms.length) return; if (vue.n !== noms.length || JSON.stringify(vue.noms) !== JSON.stringify(noms)) { vue.noms = noms; vue.persos(noms.length); vue.noeuds = null; } if (prem) { yaw = yawAuto(); place(1); $('regl').hidden = !!HUB || innerWidth < 900; if (!HUB) try { history.replaceState(null, '', '?salle=' + ligne.code); } catch { } } accueil(false); peindre(); if (prem && HUB) note(noms.length > 1 ? 'Vous êtes enchaînés. Grimpez ensemble !' : 'Tu es le premier, les autres arrivent.', 5000); }
+let neuve = false; function entrer() { const prem = S.mode !== 'ligne'; if (ligne.sim && neuve) { neuve = false; sim = ligne.sim; lead = ligne.moi; pic = 0; S.zi = 0; yaw = yawAuto(); place(1); } S.mode = 'ligne'; demo = false; sim = ligne.sim; lead = ligne.moi; const noms = ligne.joueurs.map(j => j.nom); if (sim.players.length !== noms.length) return; if (vue.n !== noms.length || JSON.stringify(vue.noms) !== JSON.stringify(noms)) { vue.noms = noms; vue.persos(noms.length); vue.noeuds = null; } if (prem) { yaw = yawAuto(); place(1); $('regl').hidden = !!HUB || innerWidth < 900; if (!HUB) try { history.replaceState(null, '', '?salle=' + ligne.code); } catch { } } accueil(false); peindre(); if (prem && HUB) note(noms.length > 1 ? 'Vous êtes enchaînés. Grimpez ensemble !' : 'Tu es le premier, les autres arrivent.', 5000); }
 $('m-ligne').onclick = () => { if (S.mode !== 'ligne') accueil($('accueil').hidden); }; $('fermer').onclick = () => accueil(false);
 $('creer').onclick = () => rejoindre({ a: 'creer' }); $('f-code').onsubmit = e => { e.preventDefault(); rejoindre({ a: 'rejoindre', code: $('salon').value }); };
 $('copier').onclick = async () => { try { await navigator.clipboard.writeText(lien()); note('Lien copié, envoie-le à tes amis.'); } catch { note(lien(), 9000); } }; $('quitter').onclick = () => { mode('grimpe'); try { history.replaceState(null, '', './'); } catch { } };
@@ -121,7 +129,7 @@ const choix = (id, list, cur, f) => { $(id).replaceChildren(...list.map(([k, t])
 function peindre() {
   choix('styles', [['papier', 'Papier'], ['cine', 'Cinéma']], S.style, k => { S.style = k; note('Changement de style…', 0); peindre(); setTimeout(() => { vue.construire(k, level); note(''); }, 40); });
   choix('qual', [['auto', 'Automatique'], ['haute', 'Haute'], ['legere', 'Légère']], S.qual, k => { S.qual = k; vue.qual = k === 'legere' ? 0 : 2; vue.ech = 1; vue.taille(innerWidth, innerHeight); img = 0; moy = 16; peindre(); });
-  const enl = S.mode === 'ligne'; choix('zones', ZONES.map((z, i) => [i, z.nom]), level.etapes[S.zi].zone, k => { demo = demo && k < 1; partir(level.zones[k].etape); peindre(); }); const kr = reprise(level, S.ici); $('reprendre').hidden = kr < 1; $('reprendre').textContent = `Reprendre ma partie à ${Math.round(level.route[kr].top)} m`;
+  const enl = S.mode === 'ligne'; choix('zones', level.zones.map((z, i) => [i, z.nom]), level.etapes[S.zi].zone, k => { demo = demo && k < 1; partir(level.zones[k].etape); peindre(); }); $('reprendre').hidden = !S.graine || S.ici < 1; $('reprendre').textContent = `Reprendre ma partie à ${Math.round(S.icih)} m`; $('h-partie').textContent = `Partie, tour n° ${level.graine}`;
   choix('bots', [['suivent', 'Suivent'], ['immobiles', 'Ne font rien'], ['campent', 'Se campent'], ['contre', 'Tirent à l’opposé']], S.bots, k => { S.bots = k; if (k !== 'suivent') prendre(); peindre(); });
   choix('pre', PRE.map((p, i) => [i, p[0]]), PRE.findIndex(p => p[1].join() === eq.join()), k => { eq = PRE[k][1].slice(); partir(); peindre(); });
   $('eq').replaceChildren(...eq.map((a, i) => { const b = document.createElement('button'), n = document.createElement('b'); n.textContent = JOUEURS[i][0]; b.id = 'eq-' + i; b.append(n, ACT[a][0]); b.addEventListener('click', () => { eq[i] = (eq[i] + 1) % ACT.length; peindre(); $('eq-' + i).focus(); }); return b; }));
@@ -133,7 +141,7 @@ function peindre() {
 const mode = m => { if (S.mode === 'ligne') { ligne.quitter(); demo = true; } S.mode = m; vu = 0; partir(); peindre(); };
 $('m-force').onclick = () => mode('force'); $('m-grimpe').onclick = () => mode('grimpe'); $('b-regl').onclick = () => { $('regl').hidden = !$('regl').hidden; peindre(); };
 $('nb').oninput = e => { S.n = +e.target.value; partir(); peindre(); }; $('lg').oninput = e => { if (S.mode === 'ligne') { ligne.dire({ a: 'regler', lg: +e.target.value }); return; } S.lg = +e.target.value; sim.lmax = S.lg; sim.links.forEach(l => l.L = Math.min(l.L, S.lg)); peindre(); };
-$('demo').onclick = e => { demo = true; S.bots = 'suivent'; partir(); peindre(); e.target.blur(); }; $('reprendre').onclick = e => { demo = false; partir(S.zi, reprise(level, S.ici)); peindre(); e.target.blur(); }; $('reset').onclick = e => { partir(0); peindre(); e.target.blur(); };
+$('demo').onclick = e => { demo = true; S.bots = 'suivent'; partir(); peindre(); e.target.blur(); }; $('reprendre').onclick = e => { e.target.blur(); changer('On retrouve ta tour…', () => { demo = false; tour(S.graine); partir(S.zi, reprise(level, S.ici)); }); }; $('reset').onclick = e => { e.target.blur(); if (S.mode === 'ligne') partir(0); else changer('On plie une nouvelle tour…', () => { tour(); partir(0); }); };
 const JEU = /^(Key[WASDERCF]|Arrow|Space|Shift|Digit[1-8])/;
 addEventListener('keydown', e => { if (S.mode === 'force' || e.ctrlKey || e.metaKey || e.altKey || !JEU.test(e.code) || (e.target.matches?.('input') && e.target.type !== 'range') || (e.code === 'Space' && e.target.matches?.('button'))) return; e.preventDefault(); const d = e.code.match(/Digit(\d)/); if (d) { if (S.mode === 'grimpe' && +d[1] <= S.n) { lead = d[1] - 1; demo = false; note(`Tu joues ${JOUEURS[lead][0]}`); } return; } if (e.code !== 'ShiftLeft') prendre(); T[e.code] = true; });
 addEventListener('keyup', e => { T[e.code] = false; }); addEventListener('blur', () => { for (const k in T) T[k] = false; });

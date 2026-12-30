@@ -8,8 +8,8 @@ const COUL = {
   egypte: { x: '#ddb064' }, rome: { x: '#eee4d5', coeur: '#d8b796' }, amerique: { big: i => i % 2 ? '#f6b81a' : '#e9402f', x: '#a5492f', beam: '#4a4e57', coeur: '#8d6f63' },
   informatique: { big: i => i % 2 ? '#0f7a58' : '#23262d', small: '#eae6da', pad: '#0f5e48', x: '#27406e', coeur: '#1b1e25' }, enfer: { x: '#5a4242', coeur: '#6a2c1c' }, japon: { small: i => i % 2 ? '#e8cfa0' : '#c8402c', round: i => i % 2 ? '#c8402c' : '#fff6e2', x: '#d8b98c', beam: '#a3bf5c', coeur: '#f0d8c8' }, glace: { x: '#c4ecfa', beam: '#c9a88c', coeur: '#9fd6ee' }, espace: { x: '#d5d0e4', coeur: '#e9e6f2' }, paradis: { x: '#fffaf0', beam: '#f2c14a' }
 };
-const couleur = (c, i) => { const z = COUL[c.zone]; if (c.kind === 'tapis') return '#4a4038'; if (c.kind === 'grue') return '#d8a24a'; if (c.kind === 'tremplin' || c.kind === 'catapulte' || c.kind === 'souffle') return '#4a6fb8'; if (c.kind === 'canon') return '#5a463a'; if (c.kind === 'disque') return '#d9a8d8'; let q = z[c.kind === 'roue' ? 'round' : c.kind === 'long' || c.kind === 'couloir' ? 'big' : c.kind === 'gare' ? 'pad' : c.kind] ?? (c.kind === 'ramp' || c.kind === 'pente' || c.kind === 'mover' || c.kind === 'asc' ? z.beam : null) ?? z.x ?? '#888'; return typeof q === 'function' ? q(i) : q; };
-const HORS = new Set(['boule', 'pendule', 'grillage', 'drone', 'tyro', 'navette', 'geante', 'sol', 'laser', 'belier', 'surgi', 'piston', 'helice', 'bloc', 'os', 'voiture', 'train']); // trop fins ou qui voyagent
+const couleur = (c, i) => { const z = COUL[c.zone]; const N = { brique: '#c4573a', conduit: '#b4533a', etage: '#c99556', marche: '#8d9098', cuve: '#b06a48', conteneur: '#b0702f', broyeur: '#c0633a', ventilo: '#4a6fb8' }[c.kind]; if (N) return N; if (c.kind === 'tapis') return '#4a4038'; if (c.kind === 'grue') return '#d8a24a'; if (c.kind === 'tremplin' || c.kind === 'catapulte' || c.kind === 'souffle') return '#4a6fb8'; if (c.kind === 'canon') return '#5a463a'; if (c.kind === 'disque') return '#d9a8d8'; let q = z[c.kind === 'roue' ? 'round' : c.kind === 'long' || c.kind === 'couloir' ? 'big' : c.kind === 'gare' ? 'pad' : c.kind] ?? (c.kind === 'ramp' || c.kind === 'pente' || c.kind === 'mover' || c.kind === 'asc' ? z.beam : null) ?? z.x ?? '#888'; return typeof q === 'function' ? q(i) : q; };
+const HORS = new Set(['boule', 'pendule', 'grillage', 'drone', 'tyro', 'navette', 'geante', 'sol', 'laser', 'belier', 'surgi', 'piston', 'helice', 'bloc', 'os', 'voiture', 'train', 'suspendu', 'planche', 'nacelle', 'balance', 'pale', 'godet', 'cabine', 'hamster', 'cage', 'bascule', 'mat', 'moyeu', 'colonne', 'tuyau', 'tronc', 'rouage']); // trop fins ou qui voyagent
 export class Sondes {
   constructor(r, level, amb) {
     this.r = r; this.level = level; this.amb = amb; this.cell = COTE / NX; 
@@ -34,6 +34,9 @@ void main(){vec3 p=vec3(gl_FragCoord.x*cell-${COTE / 2}.,y,gl_FragCoord.y*cell-$
   else{vec3 w=W(id,nn),pp=p+d*t+w*.02,m2;int j;float l=max(dot(w,sd),0.);if(l>0.&&lance(pp,sd,m2,j)<60.)l=0.;s+=D[id].rgb*(vec3(1.25,1.16,1.)*l+mix(bas,haut,.4)*(.24+.12*w.y));}}
  gl_FragColor=vec4(sqrt(clamp(s/${RAYONS}.*.5,0.,1.)),1.);}` });
     this.sc = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.sc.add(q); this.cam = new THREE.Camera(); this.tc = new THREE.Color();
+    this.lire(level);
+  }
+  lire(level) { this.level = level; // la tour change à chaque partie
     this.pr = level.cols.filter(c => !HORS.has(c.kind)).map(c => ({ c, y: c.y0 ?? c.y, x: c.x0 ?? c.x, z: c.z0 ?? c.z, col: new THREE.Color(couleur(c, c.vi)) })); this.debut();
   }
   debut() { this.qui = new Int32Array(NH).fill(-9999); this.vide = true; this.centre = 0; this.file = []; }

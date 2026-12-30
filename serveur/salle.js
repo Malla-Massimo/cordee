@@ -1,16 +1,17 @@
 // Une salle = une cordée. Le serveur fait foi : les joueurs n'envoient que leurs touches.
 import { Sim, near, rank } from '../maquette/sim.js';
-import { build, reprise, poserSur } from '../maquette/level.js';
+import { reprise, poserSur } from '../maquette/level.js';
+import { tour } from './tours.js';
 import { asseoir } from '../maquette/engins.js';
-const MODELE = build(); // la tour se construit une fois, chaque salle en reçoit une copie
-const ROUTE = ['u', 'vs', 'vu', 'h', 'vh', 'choc', 'cp', 'abri']; // l'état d'un véhicule, lu dans le même ordre par enligne.js
+const ROUTE = ['u', 'vs', 'vu', 'h', 'vh', 'choc', 'cp', 'abri', 'ln']; // l'état d'un véhicule, lu dans le même ordre par enligne.js
 const r2 = v => Math.round(v * 1000) / 1000;
 export const nomPropre = n => String(n ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14) || 'Grimpeur';
 export class Salle {
-  constructor(code, hub) { this.code = code; this.hub = !!hub; this.level = structuredClone(MODELE); this.membres = []; this.k = 0; this.theme = 0; this.lg = 5; this.tic = 0; this.vide = 0; this.sim = null; this.but = this.level.haut;
+  constructor(code, hub, level = tour()) { // chaque partie a sa propre tour
+    this.code = code; this.hub = !!hub; this.level = level; this.membres = []; this.k = 0; this.theme = 0; this.lg = 5; this.tic = 0; this.vide = 0; this.sim = null; this.but = this.level.haut;
     if (hub) { const Z = this.level.zones, z = Z[Math.max(0, Math.min(Z.length - 1, hub.depart | 0))], b = +hub.but, l = +hub.lg; this.k = z.route; this.theme = z.t; if (b > 0) this.but = Math.min(this.level.haut, z.base + b); if (l >= 3 && l <= 8) this.lg = l; } } // réglages choisis dans le salon du Hub
   envoyer(o, sauf) { const s = JSON.stringify(o); for (const m of this.membres) if (m.ws && m !== sauf && m.ws.readyState === 1 && m.ws.bufferedAmount < 2e5) m.ws.send(s); }
-  infos() { this.membres.forEach((m, i) => { if (m.ws?.readyState === 1) m.ws.send(JSON.stringify({ a: 'salle', code: this.code, toi: i, jeton: m.jeton, lg: this.lg, joueurs: this.membres.map(q => ({ nom: q.nom, la: !!q.ws })) })); }); this.etat(); }
+  infos() { this.membres.forEach((m, i) => { if (m.ws?.readyState === 1) m.ws.send(JSON.stringify({ a: 'salle', code: this.code, graine: this.level.graine, toi: i, jeton: m.jeton, lg: this.lg, joueurs: this.membres.map(q => ({ nom: q.nom, la: !!q.ws })) })); }); this.etat(); }
   // Reconstruit la chaîne quand quelqu'un arrive ou part, sans déplacer ceux qui grimpent déjà.
   refaire() {
     const n = this.membres.length, old = this.sim; if (!n) { this.sim = null; return; } old?.players.forEach(p => { if (p.sur >= 0) old.poser(p); });
@@ -29,7 +30,7 @@ export class Salle {
   sortir(m) { this.noter(); const i = this.membres.indexOf(m); if (i < 0) return; this.membres.splice(i, 1); if (!this.membres.length) this.vide = Date.now(); m.p = null; this.refaire(); this.infos(); this.envoyer({ a: 'note', t: `${m.nom} a quitté la cordée` }); }
   couper(m) { m.ws = null; m.depuis = Date.now(); if (m.p) Object.assign(m.p.in, { x: 0, z: 0, run: false, jump: false, grab: false, haul: false, brace: false, frappe: false }); this.infos(); }
   touches(m, d) { const f = v => Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0, I = m.p?.in; if (!I) return; let x = f(d.x), z = f(d.z); const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } const b = d.b | 0; I.x = x; I.z = z; I.run = !!(b & 1); I.jump = !!(b & 2); I.grab = !!(b & 4); I.haul = !!(b & 8); I.brace = !!(b & 16); I.frappe = !!(b & 32); }
-  enBas() { this.k = this.theme = 0; this.gagne = false; for (const m of this.membres) m.p = null; this.sim = null; this.refaire(); this.infos(); this.envoyer({ a: 'note', t: 'On recommence tout en bas.' }); }
+  enBas() { this.level = tour(); this.but = this.level.haut; this.k = this.theme = 0; this.gagne = false; for (const m of this.membres) m.p = null; this.sim = null; this.refaire(); this.infos(); this.envoyer({ a: 'note', t: 'Nouvelle tour, on repart d’en bas.' }); }
   regler(m, d) { // le premier de la cordée règle la partie
     if (this.hub || this.membres[0] !== m) return; // dans le Hub, tout se règle au salon
     if (Number.isFinite(d.lg)) { this.lg = Math.max(3, Math.min(8, d.lg)); if (this.sim) { this.sim.lmax = this.lg; this.sim.links.forEach(l => l.L = Math.min(l.L, this.lg)); } }

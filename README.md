@@ -1,6 +1,6 @@
 # Cordée
 
-Jeu d'escalade en 3D dans le navigateur : 2 à 8 grimpeurs enchaînés montent une tour de papier de 3000 m, à travers dix thèmes. Lasers, blocs qui tournent, treillis d'os, soufflerie, canon, trampolines géants, et des trajets en voiture ou en train. Pas de point de reprise : après une longue chute, un parachute ramène vers une plateforme plus bas.
+Jeu d'escalade en 3D dans le navigateur : 2 à 8 grimpeurs enchaînés montent une tour de papier de 3000 m, à travers dix thèmes. Lasers, blocs qui tournent, treillis d'os, soufflerie, canon, trampolines géants, et des trajets en voiture ou en train. Chaque partie a sa propre tour, tirée au sort : l'ordre des thèmes, le chemin, les épreuves et les routes changent. Pas de point de reprise : après une longue chute, un parachute ramène vers une plateforme plus bas.
 
 ## Le mettre sur le Hub
 
@@ -18,13 +18,16 @@ npm start      # http://localhost:3000
 
 Sur un serveur sans le Hub : voir [LISEZMOI.md](LISEZMOI.md).
 
+Pour rejouer une tour précise en solo, ajouter `?tour=1234` à l'adresse. Son numéro est affiché dans les réglages.
+
 Pour l'essayer dans le Hub sans Docker, depuis le dossier du Hub : `npm run essayer -- ../cordee http://localhost:3000`.
 
 ## Comment c'est rangé
 
 - `maquette/` : la page du jeu. `sim.js` (physique) et `level.js` (tour) servent aussi au serveur.
 - `maquette/engins.js` : voiture, train, canon, lasers. `maquette/dessins.js` : leur apparence.
-- `outils/pistes.mjs` : à relancer après un changement dans `level.js`, sinon la tour met plusieurs secondes à se construire.
+- `maquette/epreuves.js` : grues, ventilos flottants, grande roue, rouages, bascules… `maquette/decors.js` : leur apparence.
+- `serveur/tours.js` : prépare les tours des prochaines parties dans un fil à part.
 - `serveur/` : les parties en ligne. Le serveur décide de tout, les joueurs n'envoient que leurs touches.
 - `test/` : les contrôles du serveur et des épreuves.
 

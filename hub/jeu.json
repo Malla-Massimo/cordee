@@ -16,10 +16,10 @@
     "Tu pends dans le vide ? Maintiens E pour remonter. Un équipier pend ? Maintiens E, il remonte plus vite.",
     "On ne meurt jamais et on ne réapparaît pas. Après une longue chute, un parachute vous ramène vers une plateforme plus bas.",
     "Trampoline géant et canon : ils partent quand toute la cordée est dessus, et vous montent de 20 m d'un coup.",
-    "Voiture : le premier monté conduit. Train : penchez-vous tous du même côté. Sautez ensemble pour les faire bondir.",
-    "Un laser coupé fait partir le gant de boxe d'en face. Saute par-dessus ou passe dessous.",
+    "Voiture : le premier monté conduit. Train : quatre voies, penchez-vous tous du même côté pour en changer. Sautez ensemble pour bondir.",
+    "Grues, grande roue, rouages : restez dessus et sautez au bon moment. Sur les ventilos, vous flottez de l'un à l'autre.",
     "Aux panneaux, choisissez votre chemin : le raccourci est plus raide, l'autre plus tranquille.",
-    "Des battes sont cachées dans la tour : un équipier assommé peut être porté."
+    "Chaque partie a sa propre tour, tirée au sort : l'ordre des thèmes et les épreuves changent."
   ],
   "commandes": [
     { "action": "Bouger", "ordinateur": "ZQSD ou les flèches", "telephone": "Le rond à gauche" },
@@ -38,8 +38,8 @@
       { "valeur": "0", "nom": "Jusqu'au sommet" }
     ] },
     { "id": "depart", "nom": "Départ", "defaut": "0", "choix": [
-      { "valeur": "0", "nom": "En bas : Chantier" }, { "valeur": "1", "nom": "300 m : Égypte" }, { "valeur": "2", "nom": "600 m : Rome" }, { "valeur": "3", "nom": "900 m : Japon" }, { "valeur": "4", "nom": "1200 m : Amérique" },
-      { "valeur": "5", "nom": "1500 m : Informatique" }, { "valeur": "6", "nom": "1800 m : Glace" }, { "valeur": "7", "nom": "2100 m : Enfer" }, { "valeur": "8", "nom": "2400 m : Espace" }, { "valeur": "9", "nom": "2700 m : Paradis" }
+      { "valeur": "0", "nom": "En bas" }, { "valeur": "1", "nom": "300 m" }, { "valeur": "2", "nom": "600 m" }, { "valeur": "3", "nom": "900 m" }, { "valeur": "4", "nom": "1200 m" },
+      { "valeur": "5", "nom": "1500 m" }, { "valeur": "6", "nom": "1800 m" }, { "valeur": "7", "nom": "2100 m" }, { "valeur": "8", "nom": "2400 m" }, { "valeur": "9", "nom": "2700 m" }
     ] },
     { "id": "chaine", "nom": "Longueur de chaîne", "defaut": "5", "choix": [
       { "valeur": "3.5", "nom": "Courte" }, { "valeur": "5", "nom": "Normale" }, { "valeur": "7", "nom": "Longue" }

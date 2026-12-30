@@ -1,8 +1,10 @@
 import * as THREE from './lib/three.module.min.js';
 import { closest, K } from './sim.js';
-import { ZONES, RAYON, hasard } from './level.js';
+import { hasard } from './level.js';
 import { Sondes, G, papier } from './lumiere.js';
+import { glisse } from './engins.js';
 import { GRANDS, socle, trappes, eoliennes, voiture, loco, chariot, vapeur, parachute, conduire } from './dessins.js';
+import { FIXES, MOBILES, supports, garnir, animer, tourne } from './decors.js';
 import { N8AOPass } from './lib/n8ao.js';
 
 export const JOUEURS = [['Nora', '#f2482f'], ['Milo', '#ffc21f'], ['Inès', '#1fa3e0'], ['Tom', '#3bb54a'], ['Zoé', '#ff7fb2'], ['Sacha', '#8b5cd6'], ['Léo', '#ff8a1f'], ['Ava', '#f3f1ea']];
@@ -282,7 +284,7 @@ export class Vue {
     let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647; this.tr = new Map(); this.enCours = null;
     const n = 900, city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: st.teinte('#b9b4ab') }), n), o = this.tmp; // ville au sol
     for (let i = 0; i < n; i++) { const a = rnd() * 6.283, r = 72 + Math.sqrt(rnd()) * 210, h = 4 + rnd() ** 4 * 40 * (r < 110 ? .45 : 1); o.position.set(Math.cos(a) * r, -1.2 + h / 2, Math.sin(a) * r); o.rotation.set(0, (rnd() * 4 | 0) * .4, 0); o.scale.set(3 + rnd() * 6, h, 3 + rnd() * 6); o.updateMatrix(); city.setMatrixAt(i, o.matrix); }
-    if (!this.sondes) { this.sondes = new Sondes(this.r, level, AMB); G.vol.value = this.sondes.rt[0].texture; G.volB.value = this.sondes.rt[1].texture; } this.decorer(level, rnd); this.bas = new THREE.Group(); this.world.add(this.bas);
+    if (!this.sondes) { this.sondes = new Sondes(this.r, level, AMB); G.vol.value = this.sondes.rt[0].texture; G.volB.value = this.sondes.rt[1].texture; } else if (this.sondes.level !== level) this.sondes.lire(level); this.decorer(level, rnd); this.bas = new THREE.Group(); this.world.add(this.bas);
     const sol = new THREE.Mesh(new THREE.CircleGeometry(330, 40), new THREE.MeshLambertMaterial({ color: st.teinte('#a9a48c') })); sol.rotation.x = -1.571; sol.position.y = -1.01; sol.receiveShadow = true; this.bas.add(city, sol); { const k = new Kit(st); k.at(0, 0, 0); k.cyl(17, 17, .03, '#c9b07a', 'pierre', 0, -1, 0, 0, 0, 0, 40); for (let i = 0; i < 46; i++) { const a = i * 2.4, r = 52 + (i * 7 % 17), h = 2.6 + (i * 5 % 7) * .5; k.at(Math.cos(a) * r, -1, Math.sin(a) * r, i); k.cyl(.16, .22, 1.2, '#7a5236', 'bois', 0, .6, 0, 0, 0, 0, 7); for (let j = 0; j < 3; j++) k.cyl(.02, 1.5 - j * .35, h / 2.4, pick(['#5f9a4a', '#4f8a4a', '#8fae4c'], i), 'mat', 0, 1.5 + j * h / 4, 0, 0, j, 0, 8); } for (let i = 0; i < 60; i++) { const a = i * 1.7, r = 14 + (i * 11 % 37); k.at(Math.cos(a) * r, -1, Math.sin(a) * r, i, 0, 0, 1.4); (i % 3 ? k => brin(k, 0, 0, 0, '#6f9a4a', 6, .4) : pick(PETITS.chantier, i))(k); } this.bas.add(k.out(this.mats)); }
     const A = new Kit(st); A.at(500, 0, 0); // arène du test de force
     A.box(60, 1, 9, '#d9a95c', 'pierre', 0, -.5, 0); for (let i = -28; i <= 28; i += 2) A.box(i % 10 ? .08 : .2, .02, i ? 7 : 9, i ? '#fff5de' : '#ff4b2b', 'mat', i, .005, 0, 0, 0, 0, 0);
@@ -290,11 +292,13 @@ export class Vue {
   }
   // Fabrique le décor d'une étape (25 m), par petits morceaux pour ne pas bloquer l'image. Les sommets sont relatifs au bas de l'étape.
   *fabriquer(e) {
-    const level = this.level, E = level.etapes[e], Z = ZONES[E.zone], S = SKIN[Z.id], st = this.st, k = new Kit(st), pap = this.style === 'papier', y0 = E.base, H = E.top - E.base, rnd = hasard(77 + e), G0 = new THREE.Group(), mob = []; G0.position.y = y0;
+    const level = this.level, E = level.etapes[e], Z = level.zones[E.zone], S = SKIN[Z.id], st = this.st, k = new Kit(st), pap = this.style === 'papier', y0 = E.base, H = E.top - E.base, rnd = hasard(77 + e), G0 = new THREE.Group(), mob = []; G0.position.y = y0;
     const cols = level.route.slice(E.route, level.etapes[e + 1]?.route ?? level.route.length).map(r => r.c); this.chemin ||= new Set(level.route.map(r => r.c)); for (const c of level.cols) if (c.e === e && !this.chemin.has(c)) cols.push(c); // dont le cœur de la tour
     for (const c of cols) {
       const x = c.x0 ?? c.x, y = (c.y0 ?? c.y) - y0, z = c.z0 ?? c.z, i = c.vi, K2 = () => new Kit(st), part = q => { const g = q.out(this.mats); G0.add(g); return g; };
       if (c.kind === 'coeur') { k.at(x, y, z); S.coeur(k, c.h); if (Z.id === 'glace' || Z.id === 'espace') k.at(x, y, z); yield; continue; }
+      if (FIXES[c.kind]) { k.at(x, y, z, c.yaw, c.incl || 0); FIXES[c.kind](k, c); yield; continue; }
+      if (MOBILES[c.kind]) { const K = f => { const q = K2(); f(q); return q.out(this.mats); }; supports(k, c, y0); yield; const g = K(q => MOBILES[c.kind](q, c)); if (c.kind === 'ventilo') this.brise(g, c, K); garnir(g, c, K, G0, y0); g.position.set(x, y, z); g.rotation.y = c.yaw; G0.add(g); mob.push([g, c, y0]); yield; continue; }
       if (GRANDS[c.kind]) { yield* this.grand(c, k, G0, mob, y0); continue; }
       if (OBST[c.kind]) { const g = new THREE.Group(), q = K2(); OBST[c.kind](q, c); g.add(q.out(this.mats)); OBST.fixe(k, c, y0);
         if (c.kind === 'grue') { const q = K2(); for (const s of [-1, 1]) for (const t of [-1, 1]) cable(q, [s * (c.w / 2 - .15), c.h / 2, t * (c.d / 2 - .15)], [0, 4, 0], .045, '#26272d', 'metal'); cable(q, [0, 4, 0], [0, 6, 0], .06, '#26272d', 'metal'); q.at(0, 6, 0); q.box(.8, .35, 1, '#4b4d50', 'metal', 0, 0, 0); g.add(q.out(this.mats)); }
@@ -310,11 +314,11 @@ export class Vue {
       yield;
     }
     for (const b of level.battes) if (b.e === e) { const q = new Kit(st); q.at(0, .1, 0, b.yaw, 1.45); batte(q); const g = q.out(this.mats); g.position.set(b.x, b.y - y0, b.z); G0.add(g); mob.push([g, { kind: 'batte', b }]); }
-    const loin = level.cols.some(c => c.course && Math.abs(c.e - e) < 2) ? 9 : 0; // laisser la place à la route
-    for (let j = 0; j < 13; j++) { const a = rnd() * 6.283, r = 26 + loin + rnd() * 24; k.at(Math.cos(a) * r, rnd() * H, Math.sin(a) * r, rnd() * 6, rnd() * .9 - .45, rnd() * .9 - .45, .5 + rnd() * .9); const t = rnd(); if (t < .4) S.small(k, 2.1, 1.3, 2.1, j); else if (t < .6) S.round(k, 1.1, 1.5, j); else if (t < .75) S.big(k, 5.4, 1.4, 3, j); else k.roc(.9, '#8b8078', 'pierre', 0, 0, 0, .8, j); if (j % 3 === 0) yield; }
-    for (let j = 0; j < 3; j++) { const a = e * 1.1 + j * 2.094 + rnd(), r = 40 + rnd() * 22; k.at(Math.cos(a) * r, (j + .5) * H / 3 + 2, Math.sin(a) * r, rnd() * 6, 0, 0, 1 + rnd() * .5); S.loin(k); yield; }
+    const loin = level.cols.some(c => c.course && Math.abs(c.e - e) < 2) ? 24 : 0; // laisser la place à la route
+    for (let j = 0; j < 13; j++) { const a = rnd() * 6.283, r = 29 + loin + rnd() * 24; k.at(Math.cos(a) * r, rnd() * H, Math.sin(a) * r, rnd() * 6, rnd() * .9 - .45, rnd() * .9 - .45, .5 + rnd() * .9); const t = rnd(); if (t < .4) S.small(k, 2.1, 1.3, 2.1, j); else if (t < .6) S.round(k, 1.1, 1.5, j); else if (t < .75) S.big(k, 5.4, 1.4, 3, j); else k.roc(.9, '#8b8078', 'pierre', 0, 0, 0, .8, j); if (j % 3 === 0) yield; }
+    for (let j = 0; j < 3; j++) { const a = e * 1.1 + j * 2.094 + rnd(), r = 42 + loin * .7 + rnd() * 22; k.at(Math.cos(a) * r, (j + .5) * H / 3 + 2, Math.sin(a) * r, rnd() * 6, 0, 0, 1 + rnd() * .5); S.loin(k); yield; }
     if (pap) {
-      for (let j = 0; j < 8; j++) { const a = j * .785 + rnd() * .5, r = 27 + loin * 1.2 + rnd() * 22; k.at(Math.cos(a) * r, rnd() * H, Math.sin(a) * r, 1.571 - a + Math.PI, 0, 0, 1); nuagePapier(k, 5 + rnd() * 6, ...NUAGES[Z.id]); } yield;
+      for (let j = 0; j < 8; j++) { const a = j * .785 + rnd() * .5, r = 29 + loin * 1.1 + rnd() * 22; k.at(Math.cos(a) * r, rnd() * H, Math.sin(a) * r, 1.571 - a + Math.PI, 0, 0, 1); nuagePapier(k, 5 + rnd() * 6, ...NUAGES[Z.id]); } yield;
       const c = E.pad, m = c.m, pt = s => { const lz = -(c.hz - .1); return [c.x + m[0] * s * c.hx * .9 + m[2] * lz, c.y - y0 + c.hy + 2.6, c.z + m[6] * s * c.hx * .9 + m[8] * lz]; }, b = pt(1), a = pt(-1); for (const p of [a, b]) { k.at(p[0], p[1] - 1.3, p[2]); k.cyl(.04, .05, 2.6, '#fffaf0', 'mat', 0, 0, 0, 0, 0, 0, 6); } guirlande(k, a, b, FANIONS);
     }
     for (const c of cols) if (c.fourche) this.panneaux(k, G0, c, y0); else if (c.gare) this.quai(k, G0, c, y0);
@@ -332,11 +336,13 @@ export class Vue {
     if (c.course) { G0.remove(g); u.eol = eoliennes(c, () => new Kit(this.st), q => q.out(this.mats), G0, y0); yield; u.gs = c.kind === 'voiture' ? [K(voiture)] : [K(loco), ...[0, 1, 2].map(j => K(q => chariot(q, j)))]; if (c.kind === 'train') { const f = u.gs[0].userData.fumee = K(vapeur); f.position.set(0, 2.3, 1.35); u.gs[0].add(f); } u.gs.forEach(h => G0.add(h)); }
     if (!['os', 'disque'].includes(c.kind)) mob.push([g, c, y0]); yield;
   }
-  bouger(g, c, y0, T) { // renvoie vrai si la pièce est placée ici
-    const u = g.userData; if (c.course) { conduire(u.gs, c, y0, T); for (const [h, q] of u.eol) h.rotation.z = q.om * T + q.ph; return true; }
+  brise(g, c, K) { const u = g.userData; u.pales = K(q => GRANDS.pales(q, c)); u.pales.position.y = c.hy - .22; g.add(u.pales); u.rubans = [0, 1].map(() => { const h = K(q => GRANDS.rubans(q, c)); g.add(h); return h; }); }
+  bouger(g, c, y0, T, dt = 0) { // renvoie vrai si la pièce est placée ici
+    if (tourne.has(c.kind)) animer(g, c, T, dt); if (MOBILES[c.kind] && c.kind !== 'ventilo') return false;
+    const u = g.userData; if (c.course) { conduire(u.gs, c, y0, T); for (const [h, q] of u.eol) if (q.t === 'glisse') h.position.set(h.userData.x + h.userData.n[0] * glisse(q, T), h.position.y, h.userData.z + h.userData.n[1] * glisse(q, T)); else h.rotation.z = q.om * T + q.ph; return true; }
     if (c.kind === 'catapulte') { u.toile.position.y = c.hy - .04 + (c.s > 0 ? Math.sin((1 - c.s) * 34) * c.s * .5 : 0); return true; }
     if (c.kind === 'canon') { u.fumee.visible = c.s > .02; u.fumee.scale.setScalar(.5 + (1 - c.s) * 1.3); return true; }
-    if (c.kind === 'souffle') { u.pales.rotation.y = T * 14; u.rubans.forEach((h, j) => { const f = ((T * .55 + j / 3) % 1); h.position.y = c.hy + f * (c.souffle - 1.5); h.rotation.y = T * 1.6 + j * 2; h.scale.setScalar(Math.sin(f * 3.14) * .9 + .1); }); return true; }
+    if (c.kind === 'souffle' || c.kind === 'ventilo') { u.pales.rotation.y = T * 14 + (c.rg || 0); u.rubans.forEach((h, j) => { const f = ((T * .55 + j / u.rubans.length) % 1); h.position.y = c.hy + f * (c.souffle - 1.5); h.rotation.y = T * 1.6 + j * 2; h.scale.setScalar(Math.sin(f * 3.14) * .9 + .1); }); return c.kind === 'souffle'; }
     if (c.kind === 'helice' || c.kind === 'bloc') g.rotation.y = c.yaw + (c.a || 0); if (c.kind === 'laser') g.children[0].parent.visible = !(T - (c.coupe ?? -9) < .3) || (T * 20 | 0) % 2 === 0; if (c.kind === 'belier') u.bras.scale.z = c.cote * Math.max(.2, Math.hypot(c.x - c.x0, c.z - c.z0) + .5);
   }
   // Le quai d'embarquement.
@@ -397,7 +403,7 @@ export class Vue {
     const ox = ar ? 500 : 0; this.world.visible = !ar; this.arene.visible = !!ar; const T = sim.t; this.sky.material.uniforms.t.value = T;
     this.yc = cam.ty; if (!ar) { this.charger(cam.ty, this.msDecor ?? 3); this.bas.visible = cam.y < 260; }
     for (const G0 of this.tr.values()) for (const [g, c, y0, top] of G0.userData.mob) { if (c.kind === 'roue') g.rotation.y = c.om * T; else if (c.kind === 'tapis') { const q = ((c.sens * T) % .8) - .4 * Math.sign(c.sens); g.position.set(c.x + c.m[0] * q * .5, top, c.z + c.m[6] * q * .5); } else if (c.kind === 'batte') g.visible = !(sim.battes.get(c.b.i) > T);
-      else if (GRANDS[c.kind] && this.bouger(g, c, y0, T)) ; else { if (!GRANDS[c.kind] || c.mv || c.belier) g.position.set(c.x, c.y - y0, c.z);
+      else if ((GRANDS[c.kind] || MOBILES[c.kind]) && this.bouger(g, c, y0, T, dt)) ; else { if (!GRANDS[c.kind] || c.mv || c.belier) g.position.set(c.x, c.y - y0, c.z);
         if (c.kind === 'geante') g.quaternion.setFromAxisAngle(V0.set(0, 1, 0), -c.s / c.r).premultiply(g.userData.q); else if (c.kind === 'boule') { g.rotation.set(0, c.yaw || 0, 0); g.rotation.z = -T * 5; g.visible = Math.hypot(c.vx, c.vy, c.vz) > .01; }
         else if (c.kind === 'pendule') { const px = c.x0 - c.x, py = c.y0 + c.mv.L - c.y, pz = c.z0 - c.z, l = Math.hypot(px, py, pz); g.quaternion.setFromUnitVectors(V0.set(0, 1, 0), V1.set(px / l, py / l, pz / l)); }
         else if (c.mv?.f === 'port') { g.rotation.y = c.yaw + (c.a || 0); if (g.userData.helices) g.userData.helices.forEach((h, j) => { h.rotation.y = T * (j % 2 ? 31 : -31); }); } } }

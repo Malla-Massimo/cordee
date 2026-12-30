@@ -1,6 +1,6 @@
 // Partie en ligne côté joueur : on simule tout de suite chez soi, et on se recale en douceur sur le serveur.
 import { Sim } from './sim.js';
-const ROUTE = ['u', 'vs', 'vu', 'h', 'vh', 'choc', 'cp', 'abri'];
+const ROUTE = ['u', 'vs', 'vu', 'h', 'vh', 'choc', 'cp', 'abri', 'ln'];
 export class Ligne {
   constructor(level, ev) { this.level = level; this.ev = ev; this.moi = 0; this.joueurs = []; this.sim = null; this.lag = .05; this.der = ''; this.te = 0; this.essais = 0; }
   url() { return new URL('ws', location.href.split(/[?#]/)[0]).href.replace(/^http/, 'ws'); }
@@ -17,7 +17,7 @@ export class Ligne {
     else if (d.a === 'erreur') { this.fini = true; this.code = null; this.ev.erreur(d.t); this.ws.close(); }
     else if (d.a === 'fini') window.hub?.fini(d.r);
     else if (d.a === 'note') this.ev.note(d.t);
-    else if (d.a === 'salle') { const neuf = this.code !== d.code; Object.assign(this, { code: d.code, moi: d.toi, jeton: d.jeton, joueurs: d.joueurs, lg: d.lg }); this.refaire = true; this.ev.salle(neuf); }
+    else if (d.a === 'salle') { const neuf = this.code !== d.code; if (d.graine !== this.level.graine) { this.level = this.ev.tour(d.graine); this.sim = null; } /* même numéro, même tour chez tout le monde */ Object.assign(this, { code: d.code, moi: d.toi, jeton: d.jeton, joueurs: d.joueurs, lg: d.lg }); this.refaire = true; this.ev.salle(neuf); }
     else if (d.a === 'e' && this.code) this.etat(d);
   }
   etat(d) {
@@ -31,7 +31,7 @@ export class Ligne {
       const x = q[11]; if (x) { if (x[0] > 0 && !(p.ko > 0)) p.grab = null; p.ko = x[0]; p.batte = x[1]; if (i !== this.moi || p.coup <= 0) p.coup = x[2]; p.sur = x[3]; p.abri = x[4]; } else { p.ko = p.batte = 0; p.sur = -1; } const bord = x ? x[5] : -1, vol = x ? x[7] - L : 0; if (bord >= 0) { p.grab = null; p.vol = 0; p.place = x[6]; } else if (vol > 0) p.vol = vol; else if (p.vol > .15 && !(x && x[7])) p.vol = 0; p.siege = bord; p.para = x ? x[8] : 0;
     });
     s.players.forEach(p => p.par = -1); s.players.forEach(p => { if (p.sur >= 0 && s.players[p.sur]) s.players[p.sur].par = p.i; });
-    s.battes = new Map(d.b || []); const vus = new Map((d.w || []).map(e => [e[0], e])); for (const c of s.etats) { const e = vus.get(c.i); if (!e) { if (c.s || c.v) c.s = c.v = c.w8 = 0; continue; } if (c.course) { const k = net || c.v !== e[2] || Math.abs(e[1] + e[5] * L - c.s) > 3 ? 1 : .25; c.s += (e[1] + e[5] * L - c.s) * k; ROUTE.forEach((q, j) => c[q] += (e[4 + j] - c[q]) * k); c.v = e[2]; c.w8 = e[3]; continue; } if (!c.geante && c.mv?.f !== 'port') { if (c.v !== e[2] || Math.abs(c.s - e[1]) > .3) c.s = e[1]; c.v = e[2]; c.w8 = e[3]; continue; } const ds = e[1] + (c.geante ? e[2] * L : e[2] === 1 ? L / c.mv.V : e[2] === 3 ? -L / c.mv.V : 0) - c.s; c.s += Math.abs(ds) > (c.geante ? 1 : .15) ? ds : ds * .2; c.v = e[2]; c.w8 = e[3]; }
+    s.battes = new Map(d.b || []); const vus = new Map((d.w || []).map(e => [e[0], e])); for (const c of s.etats) { const e = vus.get(c.i); if (!e) { if (c.s || c.v) c.s = c.v = c.w8 = 0; continue; } if (c.course) { const k = net || c.v !== e[2] || Math.abs(e[1] + e[5] * L - c.s) > 3 ? 1 : .25; c.s += (e[1] + e[5] * L - c.s) * k; ROUTE.forEach((q, j) => c[q] += (e[4 + j] - c[q]) * k); c.v = e[2]; c.w8 = e[3]; continue; } if (c.balance || c.court || c.duo) { const k = net ? 1 : .25; c.s += (e[1] - c.s) * k; c.v += (e[2] - c.v) * k; c.w8 = e[3]; continue; } if (!c.geante && c.mv?.f !== 'port') { if (c.v !== e[2] || Math.abs(c.s - e[1]) > .3) c.s = e[1]; c.v = e[2]; c.w8 = e[3]; continue; } const ds = e[1] + (c.geante ? e[2] * L : e[2] === 1 ? L / c.mv.V : e[2] === 3 ? -L / c.mv.V : 0) - c.s; c.s += Math.abs(ds) > (c.geante ? 1 : .15) ? ds : ds * .2; c.v = e[2]; c.w8 = e[3]; }
      s.links.forEach((l, i) => { l.L += ((d.l[i] ?? l.L) - l.L) * (net ? 1 : .3); });
   }
   touches(I) { const b = (I.run ? 1 : 0) | (I.jump ? 2 : 0) | (I.grab ? 4 : 0) | (I.haul ? 8 : 0) | (I.brace ? 16 : 0) | (I.frappe ? 32 : 0), k = [I.x.toFixed(2), I.z.toFixed(2), b].join(), t = performance.now(), bb = b !== this.bb; if ((k !== this.der && (bb || t - this.te > 33)) || t - this.te > 500) { this.der = k; this.bb = b; this.te = t; this.dire({ a: 'in', x: +I.x.toFixed(2), z: +I.z.toFixed(2), b }); } }
