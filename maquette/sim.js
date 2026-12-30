@@ -45,6 +45,7 @@ export function closest(o, x, y, z) {
 }
 
 const LARGES = new Set(['pad', 'big', 'long', 'round', 'gare', 'couloir']);
+const ROULE = .7; // part de la vitesse du rouleau qui entraîne les pieds, en plus de son avance
 const sm = v => v * v * (3 - 2 * v), VIDE = { x: 0, z: 0 };
 // Aller-retour avec arrêts : 0 au départ, 1 à l'arrivée. Renvoie aussi le temps d'arrêt restant.
 export function trajet(m, t) { let a = (t + (m.ph || 0)) % (2 * (m.A + m.V)); if (a < 0) a += 2 * (m.A + m.V); if (a < m.A) return [0, m.A - a]; a -= m.A; if (a < m.V) return [sm(a / m.V), 0]; a -= m.V; if (a < m.A) return [1, m.A - a]; a -= m.A; return [1 - sm(a / m.V), 0]; }
@@ -77,11 +78,12 @@ export class Sim {
   move() { // plateformes mobiles
     const e = .004; for (const c of this.mobs) { if (c.mv.f === 'port') continue; if (c.mv.om) { const a = c.yaw + c.mv.om * this.t; mat2(c.m, a); c.a = c.mv.om * this.t; c.om = c.mv.om; if (c.mv.f === 'tourne') continue; } ou(c.mv, this.t, O1); ou(c.mv, this.t + e, O2); c.x = c.x0 + O1[0]; c.y = c.y0 + O1[1]; c.z = c.z0 + O1[2]; c.vx = (O2[0] - O1[0]) / e; c.vy = (O2[1] - O1[1]) / e; c.vz = (O2[2] - O1[2]) / e; if (c.mv.f === 'suite' && Math.hypot(c.vx, c.vy, c.vz) > 40) c.vx = c.vy = c.vz = 0; }
   }
-  // Grande roue : elle avance quand la cordée se tient ensemble un peu en avant du sommet.
+  // Rouleau géant : il ne bouge que si l'on s'écarte du sommet, et le bois file sous les pieds. À chacun de se recentrer pour rester dessus.
   roues(h) {
     for (const c of this.geants) { let n = 0, o = 0; for (const p of this.players) if (p.ground > 0 && p.col === c) { n++; o += (p.x - c.x) * c.ux + (p.z - c.z) * c.uz; }
-      if (!n && c.s <= 0 && c.v <= 0) { c.s = c.v = 0; } else { c.v += ((n ? cl(o / n, -1, 1) * 7 : -1.6) - c.v * 1.1) * h; c.v = cl(c.v, -3, 3); c.s += c.v * h; if (c.s < 0 || c.s > c.L) { c.s = cl(c.s, 0, c.L); c.v = 0; } }
-      c.x = c.x0 + c.ux * c.s; c.y = c.y0 + c.uy * c.s; c.z = c.z0 + c.uz * c.s; c.vx = c.ux * c.v; c.vy = c.uy * c.v; c.vz = c.uz * c.v; }
+      c.w8 = n || c.s <= 0 ? 0 : Math.min(3, c.w8 + h); // vide depuis 3 s, il revient chercher la cordée
+      if (!n && c.s <= 0 && c.v <= 0) { c.s = c.v = 0; } else { const q = n ? o / n : 0, e = Math.sign(q) * Math.max(0, Math.abs(q) - .18); c.v += ((n ? cl(e, -1.2, 1.2) * 5.5 : c.w8 >= 3 ? -2 : 0) - c.v * (n ? .9 : 1.4)) * h; c.v = cl(c.v, -2.8, 2.8); c.s += c.v * h; if (c.s < 0 || c.s > c.L) { c.s = cl(c.s, 0, c.L); c.v = 0; } }
+      c.x = c.x0 + c.ux * c.s; c.y = c.y0 + c.uy * c.s; c.z = c.z0 + c.uz * c.s; c.vx = c.ux * c.v; c.vy = c.uy * c.v; c.vz = c.uz * c.v; c.tx = c.vx * ROULE; c.tz = c.vz * ROULE; }
   }
   // Drone, tyrolienne : v = 0 attend la cordée, 1 avance, 2 attend qu'on lâche, 3 revient.
   porter(h) {
@@ -358,7 +360,7 @@ function penser(sim, i, lead, route) {
     if (o === p || o.ground <= 0) continue; const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), m = Math.hypot(o.in.x, o.in.z); if (d > .85 || m < .3 || Math.hypot(o.vx, o.vz) > .8 || dx * o.in.x + dz * o.in.z < .3 * d * m) continue;
     const s = dx * o.in.z - dz * o.in.x > 0 ? 1 : -1, e = near(cur, { x: p.x + s * o.in.z / m * 1.5, z: p.z - s * o.in.x / m * 1.5 }, .5); if (Math.hypot(e[0] - p.x, e[1] - p.z) > .25) { go(e[0], e[1]); return; }
   }
-  if (cur.c.geante) { const tous0 = P.every(q => rank(q) >= k), c = cur.c, o = (p.x - c.x) * c.ux + (p.z - c.z) * c.uz, l = (p.x - c.x) * c.m[1] + (p.z - c.z) * c.m[7]; if (c.s < c.L - .25 || !tous0 && P.every(q => rank(q) <= k)) { const tous = P.every(q => rank(q) >= k), v = cl(((tous ? .6 : -c.v * .25) - o) * 2.2, -1, 1), w = cl(((p.i - (P.length - 1) / 2) * Math.min(.76, 5.6 / P.length) - l) * .8, -.5, .5); I.x = c.ux * v + c.m[1] * w; I.z = c.uz * v + c.m[7] * w; return; } }
+  if (cur.c.geante) { const tous0 = P.every(q => rank(q) >= k), c = cur.c, o = (p.x - c.x) * c.ux + (p.z - c.z) * c.uz, l = (p.x - c.x) * c.m[1] + (p.z - c.z) * c.m[7]; if (c.s < c.L - .25 || !tous0 && P.every(q => rank(q) <= k)) { const tous = P.every(q => rank(q) >= k), v = cl(((tous ? .55 : (c.s > .3 ? -.45 : 0) - c.v * .25) - o) * 2.2 - c.v * ROULE / K.V_MARCHE, -1, 1), w = cl(((p.i - (P.length - 1) / 2) * Math.min(.76, 5.6 / P.length) - l) * .8, -.5, .5); I.x = c.ux * v + c.m[1] * w; I.z = c.uz * v + c.m[7] * w; return; } }
   if (cur.c.cloture) { const c = cur.c, l = (p.x - c.x) * c.m[0] + (p.z - c.z) * c.m[6]; const f1 = isLead ? !nb.some(q => rank(q) < k) : tgtK > k || (f.x - c.x) * c.m[0] + (f.z - c.z) * c.m[6] > .3; if (l < .3 && f1) { const w = (p.x - c.x) * c.m[2] + (p.z - c.z) * c.m[8], v = cl(-w, -.3, .3) - Math.sign(w) * Math.max(0, Math.abs(w) - 1.5); I.x = c.m[0] + c.m[2] * v; I.z = c.m[6] + c.m[8] * v; const n = Math.hypot(I.x, I.z); I.x /= n; I.z /= n; I.jump = l > -1 && tick % 8 < 5; return; } }
   if (cur.c.defile && defiler(sim, p, cur.c, nb, go)) return;
   if (cur.c.helice) { const c = cur.c, b = sim.cols[c.bras], a = Math.atan2(p.x - c.x, p.z - c.z), an = b.a + b.yaw + 1.5708, T = 3.1416, q = ((a - an) * Math.sign(b.mv.om) % T + T) % T / Math.abs(b.mv.om); if (q < .42 && q > .05 && Math.hypot(p.x - c.x, p.z - c.z) < 3.6) { I.jump = tick % 6 < 4; } p.vh = I.jump; }

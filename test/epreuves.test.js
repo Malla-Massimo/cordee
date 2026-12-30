@@ -31,3 +31,7 @@ test('en ligne, chacun voit la voiture au même endroit, et un nouveau venu mont
   }
   assert.equal(c.v, 2); assert.ok(vu > 300, `vu ${vu}`); assert.ok(ecart < 3, `écart ${ecart.toFixed(2)} m`);
 });
+test('le rouleau géant suit la position : immobile au milieu, en avant devant, en arrière derrière, et il emporte qui ne bouge pas', () => {
+  const c = lv.cols.find(c => c.geante), essai = (d, sec, s0 = 0) => { const s = new Sim(lv.cols, 2, i => [c.x0 + c.ux * d + c.m[1] * (i - .5) * 1.4, c.y0 + Math.sqrt(c.r ** 2 - d * d) + .03, c.z0 + c.uz * d + c.m[7] * (i - .5) * 1.4, 0], 5, lv); c.s = s0; if (s0) s.players.forEach(p => { p.x += c.ux * s0; p.y += c.uy * s0; p.z += c.uz * s0; }); for (let t = 0; t < sec * 60; t++) s.step(1 / 60); return { v: c.v, s: c.s - s0, o: (s.players[0].x - c.x) * c.ux + (s.players[0].z - c.z) * c.uz }; };
+  assert.ok(Math.abs(essai(0, 3).s) < .1); const av = essai(.6, .8); assert.ok(av.v > .5 && av.o > .6, JSON.stringify(av)); const ar = essai(-.6, .8, 1.5); assert.ok(ar.v < -.5 && ar.o < -.6, JSON.stringify(ar));
+});
