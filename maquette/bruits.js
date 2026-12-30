@@ -22,6 +22,7 @@ const sourd = (f0, f1, d, g) => { const o = osc(), R = de(g), b = filtre('b'); r
 const souffle = (d, g, a, dec, f, q = 1, m = 'p') => { const R = de(g), F = filtre(m, q); return rendre(d, t => F(R() * 2 - 1, typeof f === 'function' ? f(t / d) : f) * env(t, a, dec)); };
 // Métal : des partiels qui ne sont pas des multiples.
 const metal = (f, d, g, P = [1, 2.76, 5.4, 8.93, 13.3], bruit = .4) => { const R = de(g), ph = P.map(() => R() * TAU), de2 = P.map(() => 1 + (R() - .5) * .03), h = filtre('h'); return rendre(d * 5, t => { let s = 0; for (let i = 0; i < P.length; i++) if (f * P[i] < HZ * .45) s += sin(TAU * f * P[i] * de2[i] * t + ph[i]) * exp(-t / (d / (1 + i * .55))) / (1 + i * .6); return s * .5 + h(R() * 2 - 1, 3000) * exp(-t / .006) * bruit; }); };
+const etouffe = (s, f) => { const A = filtre('b', .7), B = filtre('b', .7); return s.map(v => B(A(v, f), f)); }; // enlève l'aigu
 const froisse = (d, g, dens, f) => { const R = de(g), F = filtre('p', 1.2), H = filtre('h'); let e = 0; return rendre(d, t => { if (R() < dens / HZ * exp(-t / d * 2.5)) e = .4 + R() * .6; e *= .994; return H(F((R() * 2 - 1) * e, f * (.8 + e * .6)), 400); }); }; // papier, neige, gravier : une pluie de petits craquements
 // Une voix de bande dessinée : une corde vocale, deux résonances.
 const voix = (d, g, hauteur, F1, F2, vol) => { const o = osc(), R = de(g), a = filtre('p', 6), b = filtre('p', 8), c = filtre('p', 5); return rendre(d, t => { const x = t / d, p = o(hauteur(x) * (1 + sin(t * 38) * .02)), s = scie(p) * .7 + (R() - .5) * .25; return (a(s, F1(x)) + b(s, F2(x)) * .6 + c(s, 2700) * .16) * vol(x); }); };
@@ -47,8 +48,8 @@ const tirage = (n, f) => () => Array.from({ length: n }, (_, i) => f(i + 1));
 // nom : une recette, ou plusieurs variantes tirées au sort à chaque fois.
 export const BRUITS = {
   ...Object.fromEntries(Object.entries(PAS).map(([k, f]) => ['pas-' + k, tirage(4, f)])),
-  saut: tirage(3, g => mix(souffle(.2, g, .02, .05, x => 500 + 1500 * x, 1.1), voix(.13, g, x => 230 + 90 * x + g * 12, () => 620, () => 1150, x => sin(Math.PI * x) * .5))),
-  pose: tirage(3, g => mix(sourd(150, 62, .045, g), froisse(.12, g + 5, 1500, 1900))),
+  saut: tirage(4, g => souffle(.2, g, .05, .045, x => 320 + 420 * x + g * 25, .7, 'b')), // un souffle de tissu, sans voix : on saute sans arrêt
+  pose: tirage(5, g => mix(souffle(.16, g, .008, .03, 420 + g * 30, .7, 'b'), rendre(.14, t => sin(TAU * (66 + g * 3) * t) * env(t, .012, .03) * .35))), // des semelles qui se posent, sans claquement
   chute: tirage(2, g => mix(sourd(130, 38, .16, g), sourd(260, 90, .05, g + 3), froisse(.55, g, 3400, 1500), tard(froisse(.4, g + 9, 900, 2600), .12, .5))),
   cri: tirage(3, g => voix(1.25, g, x => 480 - 270 * pow(x, .8), x => 780 - 260 * x, x => 1250 - 380 * x, x => Math.min(1, x * 14) * pow(1 - x, .7))),
   ouf: tirage(2, g => voix(.2, g, x => 210 - 80 * x, x => 520 - 150 * x, () => 950, x => Math.min(1, x * 9) * (1 - x))),
@@ -58,10 +59,10 @@ export const BRUITS = {
   vlan: () => mix(sourd(120, 45, .12, 8), metal(180, .16, 8, [1, 1.47, 2.1, 3.3, 4.7])),
   saisir: tirage(2, g => mix(souffle(.09, g, .002, .018, 1700, 1), sourd(240, 150, .016, g))),
   grille: tirage(3, g => metal(520 + g * 70, .06, g, [1, 1.7, 2.4, 3.9, 5.2], .3)),
-  mousqueton: () => mix(metal(2100, .035, 2), tard(metal(2750, .06, 3), .045)),
+  mousqueton: () => etouffe(mix(metal(980, .03, 2), tard(metal(1240, .045, 3), .05)), 2200),
   hisse: tirage(3, g => mix(souffle(.22, g, .05, .06, x => 700 + 600 * x, 1), voix(.24, g, x => 170 + 50 * x + 10 * g, () => 480, () => 900, x => sin(Math.PI * x) * .6))),
-  maillon: tirage(4, g => metal(1500 + g * 230, .03, g, [1, 1.83, 2.9, 4.4], .35)),
-  tension: tirage(2, g => mix(...[0, 1, 2, 3, 4].map(i => tard(metal(1150 + i * 170 + g * 90, .05, g + i, [1, 1.83, 2.9, 4.4]), i * .028, 1 - i * .13)), sourd(190, 90, .04, g))),
+  maillon: tirage(6, g => etouffe(mix(metal(470 + g * 38, .028, g, [1, 1.52, 2.4, 3.3], .1), tard(metal(410 + g * 47, .034, g + 7, [1, 1.47, 2.3], .05), .03 + g * .004, .6), sourd(170, 110, .012, g)), 1700)), // de gros maillons qui s'entrechoquent, sourds
+  tension: tirage(3, g => etouffe(mix(sourd(150, 72, .07, g), ...[0, 1, 2].map(i => tard(metal(300 + i * 55 + g * 30, .05, g + i, [1, 1.52, 2.4], .05), i * .045, .7 - i * .2))), 950)),
   batte: () => souffle(.24, 5, .07, .05, x => 500 + 1700 * sin(Math.PI * x), 1.6),
   bonk: () => mix(note(410, .06, [1, .1, .5]), sourd(300, 120, .05, 3), tard(suite([88, 91, 86, 90], .11, f => note(f, .07, [.22])), .12)),
   choc: tirage(2, g => mix(sourd(210, 55, .09, g), souffle(.18, g, .001, .03, 1100, .8))),

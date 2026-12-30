@@ -7,7 +7,7 @@ const cl = (v, a, b) => v < a ? a : v > b ? b : v, PORTEE = 34, VOIX = 26, NIVEA
 const PAUSE = 24; // secondes de calme quand un air a été joué deux fois
 const TREUILS = new Set(['nacelle', 'asc', 'godet', 'cabine', 'cage']), COUPS = new Set(['piston', 'machoire', 'surgi', 'belier']);
 // Quand une action rapproche deux bruits identiques, on n'en garde qu'un.
-const REPOS = { tension: 2.2, maillon: .07, choc: .15, tole: .25, bonk: .3, zap: .25, cri: 1.5, chute: .3, verin: .12, alerte: .2, pics: .12, grille: .15 };
+const REPOS = { tension: 4, maillon: .16, pose: .09, saut: .12, choc: .15, tole: .25, bonk: .3, zap: .25, cri: 1.5, chute: .3, verin: .12, alerte: .2, pics: .12, grille: .15 };
 
 export class Son {
   constructor({ musique = .7, effets = .8, muet = false } = {}) { Object.assign(this, { musique, effets, muet, ctx: null, sons: new Map(), fonds: new Map(), der: new Map(), n: 0, zone: null, air: null, sim: null, faim: [], chute: 0, action: 0, joues: [] }); }
@@ -73,20 +73,20 @@ export class Son {
     this.D = { souffle: C.filter(c => c.souffle), laser: C.filter(c => c.eclat || c.laser), boule: C.filter(c => c.boule), treuil: C.filter(c => c.mv && TREUILS.has(c.kind)), coup: C.filter(c => c.mv && COUPS.has(c.kind)), pale: C.filter(c => c.mv && (c.kind === 'pale' || c.kind === 'helice')) };
   }
   grimpeur(sim, p, g, moi, zone, foulee, dt) {
-    const k = moi ? 1 : .5, sol = p.ground > 0, libre = p.siege < 0 && p.par < 0, saut = Math.hypot(p.x - g.x, p.y - g.y, p.z - g.z) > 5; // recalé d'un coup par le serveur, ou changement de lieu : on ne fait rien sonner
+    const k = moi ? 1 : .35, sol = p.ground > 0, libre = p.siege < 0 && p.par < 0, saut = Math.hypot(p.x - g.x, p.y - g.y, p.z - g.z) > 5; // recalé d'un coup par le serveur, ou changement de lieu : on ne fait rien sonner
     if (!saut && libre) {
       const c = p.col, rx = p.vx - (c ? c.vx + (c.tx || 0) : 0), rz = p.vz - (c ? c.vz + (c.tz || 0) : 0), v = Math.hypot(rx, rz), va = Math.hypot(p.in.x, p.in.z) > .05;
-      if (sol && va && !(p.ko > 0)) { let n; if (foulee != null) n = Math.floor(foulee / Math.PI - .5); else { g.d += Math.max(1.6, v) * dt; n = Math.floor(g.d / 1.36); } if (n !== g.pas) { g.pas = n; if (v > .5 || p.in.run) this.jouer('pas-' + zone, p, k * (p.in.run ? .42 : .26) * (c?.kind === 'fil' ? .6 : 1), p.in.run ? 1.05 : .95); } }
+      if (sol && va && !(p.ko > 0)) { let n; if (foulee != null) n = Math.floor(foulee / Math.PI - .5); else { g.d += Math.max(1.6, v) * dt; n = Math.floor(g.d / 1.36); } if (n !== g.pas) { g.pas = n; if ((v > .5 || p.in.run) && !(g.dit > 0)) this.jouer('pas-' + zone, p, k * (p.in.run ? .3 : .2) * (c?.kind === 'fil' ? .6 : 1), p.in.run ? 1.05 : .95); } }
       else if (sol && v > 1.4) this.fond('frotte', Math.min(.35, v * .06) * k, .8 + v * .05, p); // entraîné par la chaîne, les semelles raclent
-      if (g.sol && !sol && p.vy > 4.5 && p.jumpHeld && p.rebond === g.reb && !p.grab) this.jouer('saut', p, .4 * k, [1, .92, 1.1, .85, 1.18, .97, 1.06, 1.13][p.i % 8]);
+      if (g.sol && !sol && p.vy > 4.5 && p.jumpHeld && p.rebond === g.reb && !p.grab) this.jouer('saut', p, .16 * k, [1, .92, 1.1, .85, 1.18, .97, 1.06, 1.13][p.i % 8]);
       if (p.rebond !== g.reb) this.jouer('ressort', p, .6 * k);
       if (p.vol > (g.vol > 0 ? g.vol : 0) + .25 && p.vy > 9) this.jouer('envol', p, .55 * k);
-      if (sol && !g.sol && g.air > .16) { const F = -g.vy; if (F > 15) { this.jouer('chute', p, cl(F / 26, .55, 1) * (moi ? 1 : .6)); this.jouer('ouf', p, .5 * k); } else this.jouer('pose', p, cl(F / 16, .2, .7) * k, 1.1 - F * .012); }
+      if (sol && !g.sol && g.air > .16) { const F = -g.vy; if (F > 15) { this.jouer('chute', p, cl(F / 26, .55, 1) * (moi ? 1 : .6)); this.jouer('ouf', p, .5 * (moi ? 1 : .5)); } else this.jouer('pose', p, cl(.15 + (F - 11) * .08, .1, .45) * k, .9 + Math.random() * .2); g.dit = .16; } g.dit = (g.dit || 0) - dt; // un saut ordinaire se pose sans bruit ou presque, et le premier pas ne double pas la réception
       const T = !sol && !p.grab && !(p.pend > .1) && !(p.vol > 0) && !(p.flotte > 0) && p.vy < -14.5; if (T && !g.crie && !(p.ko > 0)) { g.crie = true; this.jouer('cri', p, .5 * (moi ? 1 : .7), [1, .86, 1.16, .8, 1.24, .92, 1.08, 1.2][p.i % 8]); } if (sol || p.grab) g.crie = false;
-      if (p.grab && p.grab.c !== g.grab) { const m = p.grab.c; this.jouer(m.kind === 'grillage' ? 'grille' : m.prise ? 'mousqueton' : 'saisir', p, .5 * k); }
+      if (p.grab && p.grab.c !== g.grab) { const m = p.grab.c; this.jouer(m.kind === 'grillage' ? 'grille' : m.prise ? 'mousqueton' : 'saisir', p, .3 * k); }
       if (p.grab?.c.kind === 'grillage') { g.d += (Math.abs(p.vx) + Math.abs(p.vy) + Math.abs(p.vz)) * dt; const n = Math.floor(g.d / .62); if (n !== g.pas) { g.pas = n; this.jouer('grille', p, .22 * k); } }
-      if (p.hisse > .4 && !(g.his > .4)) this.jouer('hisse', p, .45 * k);
-      if (p.pend > .22 && g.pend <= .22) this.jouer('tension', p, .7 * (moi ? 1 : .7));
+      if (p.hisse > .4 && !(g.his > .4)) this.jouer('hisse', p, .28 * k);
+      if (p.pend > .22 && g.pend <= .22) this.jouer('tension', p, .4 * k);
       if (p.noGrab > .6 && g.ng < .3 && g.grab && !p.grab) this.jouer(g.grab.prise || p.sonne > 0 ? 'choc' : 'zap', p, .7 * k); // une haie, des pics, ou un rayon de grillage
       if (p.sonne > .5 && !(g.son > .3)) this.jouer('choc', p, .85 * (moi ? 1 : .6)); if (p.ko > 1 && !(g.ko > 0)) this.jouer('bonk', p, .8);
       if (p.coup > .3 && !(g.coup > .1)) this.jouer('batte', p, .6); if (p.batte > (g.bat || 0)) this.jouer('prise', p, .5);
@@ -95,7 +95,7 @@ export class Son {
   }
   chaine(sim) { // elle claque quand elle se tend d'un coup, et cliquette quand on la remonte
     const P = sim.players; sim.links.forEach((e, i) => { const q = this.L[i], a = P[i], b = P[i + 1]; if (!q) return; const o = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
-      if (e.T > 60 && q.T < 12) this.jouer('tension', o, .4); const tire = a.monte || b.monte || a.in.haul || b.in.haul; if (tire && e.L < q.L - 1e-4 && e.L > q.L - .5) { q.m += q.L - e.L; if (q.m > .24) { q.m = 0; this.jouer('maillon', o, .4); } } q.L = e.L; q.T += (e.T - q.T) * .2; });
+      if (e.T > 60 && q.T < 12) this.jouer('tension', o, .18); const tire = a.monte || b.monte || a.in.haul || b.in.haul; if (tire && e.L < q.L - 1e-4 && e.L > q.L - .5) { q.m += q.L - e.L; if (q.m > .42) { q.m = 0; this.jouer('maillon', o, .2); } } q.L = e.L; q.T += (e.T - q.T) * .2; });
   }
   suivi(c) { let e = this.E.get(c); if (!e) this.E.set(c, e = { v: c.v, s: c.s, choc: c.choc || 0, ln: c.ln, bon: 0, x: Math.floor(c.danse ? (c.w8 - c.danse.t0) / c.danse.pas : 0) }); return e; }
   engins(sim, moi) {
