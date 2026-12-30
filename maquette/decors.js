@@ -11,7 +11,12 @@ const zebre = (k, w, h, d, x, y, z, n, long = 'x') => { for (let j = 0; j < n; j
 const treillis = (k, L, h, d, col, x = 0, y = 0, z = 0) => { for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(L, .1, .1, col, 'metal', x, y + a * h / 2, z + b * d / 2, 0, 0, 0, 0); const n = Math.max(2, Math.round(L / h / 1.1)); for (let j = 0; j < n; j++) for (const b of [-1, 1]) k.box(Math.hypot(L / n, h), .06, .06, col, 'metal', x + (j + .5) * L / n - L / 2, y, z + b * d / 2, 0, 0, (j % 2 ? 1 : -1) * Math.atan2(h, L / n), 0); };
 const conteneur = (k, w, h, d, col) => { k.box(w, h, d, col, 'metal', 0, 0, 0, 0, 0, 0, .05); const n = Math.round(w / .42); for (let j = 0; j < n; j++) for (const s of [-1, 1]) k.box(.15, h * .82, .06, col, 'metal', -w / 2 + .3 + j * (w - .6) / (n - 1), 0, s * (d / 2 + .02), 0, 0, 0, 0); for (const s of [-1, 1]) for (const t of [-1, 1]) for (const u of [-1, 1]) k.box(.22, .2, .22, FONTE, 'metal', s * (w / 2 - .09), u * (h / 2 - .09), t * (d / 2 - .09)); };
 
+// La roche des passages d'escalade, à la couleur du thème, et les prises vissées dessus.
+const ROCHES = { chantier: ['#9a9389', '#837c73'], egypte: ['#d9a95c', '#c08e45'], rome: ['#d8c7ae', '#bfa98c'], japon: ['#8b8f96', '#71757d'], amerique: ['#b0674a', '#96523a'], informatique: ['#5b6470', '#474f5a'], glace: ['#a9d8ee', '#82bfe0'], enfer: ['#4a3a3a', '#35272a'], espace: ['#a79bb8', '#8a7ea0'], paradis: ['#efe3cf', '#dcc9ab'] };
+const prise = (k, x, y, z, r, col, j) => { const g = new THREE.IcosahedronGeometry(r, 1); g.scale(.62, .7 + (j % 3) * .15, 1.15); k.add(g, col, 'plast', x, y, z, j * .7, 0, 0); };
 export const FIXES = {
+  // Le grand mur lisse derrière les prises : des dalles, des joints, un chapeau qui dépasse.
+  granit(k, c) { const { w, h, d } = c, [a, b] = ROCHES[c.zone] || ROCHES.chantier, n = Math.round(h / 2.4), m = 3; k.box(w * .8, h, d, b, 'pierre', -.05, 0, 0, 0, 0, 0, .06); for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) k.box(.2, h / n - .07, d / m - .07, (i * 2 + j) % 3 ? a : b, 'pierre', w / 2 - .1, -h / 2 + (j + .5) * h / n, (i - 1) * d / m, 0, 0, 0, .04); for (const s of [-1, 1]) { k.box(w + .12, h + .1, .22, FONTE, 'metal', 0, 0, s * (d / 2 + .08), 0, 0, 0, .03); for (const x of [-.2, .2]) ficelle(k, x, h / 2, s * d * .42, 12); } },
   etage(k, c) { const { w, h, d } = c, n = Math.round(d / .55); for (let j = 0; j < n; j++) k.box(w, h * .5, d / n - .05, j % 2 ? BOIS : '#d9a860', 'bois', 0, h * .25, (j + .5) * d / n - d / 2, 0, 0, 0, .02); for (const s of [-1, 1]) { k.cyl(.06, .06, w, ACIER, 'metal', 0, -h * .2, s * (d / 2 - .1), 0, 0, 1.571, 7); k.cyl(.05, .05, d, ACIER, 'metal', s * (w / 2 - .2), -h * .2, 0, 1.571, 0, 0, 7); }
     if (c.niveaux) { const H = c.pas * c.niveaux + 1, b = COULEURS[c.vi % 2]; for (const x of [-w / 2 - .06, -w / 6, w / 6, w / 2 + .06]) for (const s of [-1, 1]) { k.cyl(.06, .06, H + 1.2, b, 'metal', x, H / 2 - .4, s * (d / 2 + .08), 0, 0, 0, 7); } for (let j = 0; j < c.niveaux; j++) for (const s of [-1, 1]) { k.cyl(.045, .045, w + .3, ACIER, 'metal', 0, j * c.pas + 1.05, s * (d / 2 + .08), 0, 0, 1.571, 6); if (j < c.niveaux - 1) k.cyl(.04, .04, Math.hypot(w / 3, c.pas), JAUNE, 'metal', (j % 3 - 1) * w / 3, (j + .5) * c.pas, s * (d / 2 + .1), 0, 0, (j % 2 ? 1 : -1) * Math.atan2(w / 3, c.pas), 6); } for (const x of [-w / 2, w / 2]) for (const s of [-1, 1]) ficelle(k, x, H, s * d / 2, 7); } },
   marche(k, c) { const { w, h, d } = c, n = 6; for (let j = 0; j < n; j++) k.box(w / n - .04, h * .4, d, j % 2 ? '#6d7480' : ACIER, 'metal', (j + .5) * w / n - w / 2, h * .3, 0, 0, 0, 0, .02); k.box(w, h * .5, .1, JAUNE, 'metal', 0, 0, d / 2 - .05, 0, 0, 0, .02); k.box(w * .9, .1, d * .9, FONTE, 'metal', 0, 0, 0, 0, 0, 0, 0); },
@@ -30,6 +35,14 @@ export const FIXES = {
 };
 
 export const MOBILES = {
+  // Une paroi où l'on ne fait que s'accrocher. Fissurée et marquée de rouge : elle va lâcher.
+  roche(k, c) { const { w, h, d } = c, [a, b] = ROCHES[c.zone] || ROCHES.chantier, n = c.vi || 0, L = c.fragile ? [ROUGE, '#ff8a5c'] : c.prisee ? [COULEURS[1 + c.rg % 4]] : [JAUNE, BLEU, VERT, '#8b5cd6'];
+    if (c.prisee) { k.box(.1, h * .95, d * .98, BLANC, 'mat', -.12, 0, 0, 0, 0, 0, .04); for (const [y, z, r] of [[.05, -.42, .36], [0, .4, .38], [-.12, 0, .3]]) prise(k, 0, y, z, r, L[0], n + z * 9 | 0); if (c.fragile) for (const [y, z, q] of [[.1, .1, .8], [-.1, -.35, -.7], [.05, .5, .4]]) k.box(.05, .5, .05, NOIR, 'mat', .24, y, z, q, 0, 0, 0); return; }
+    k.box(w * .9, h * .97, d * .97, a, 'pierre', 0, 0, 0, 0, 0, 0, .14); const G = c.quatre ? [0, 1, 2, 3] : [0, 2]; for (const q of G) { k.at(0, 0, 0, q * 1.5708); for (let j = 0; j < 6; j++) { const y = ((j * .37 + n * .13) % 1 - .5) * h * .8, z = ((j * .61 + q * .3) % 1 - .5) * d * .75; k.box(.16, .5 + (j % 3) * .22, .55 + (j % 2) * .3, j % 2 ? a : b, 'pierre', w / 2 - .06, y, z, (j - 2.5) * .22, 0, 0, .05); }
+      for (let y = -h / 2 + .32, j = 0; y < h / 2 - .15; y += .52, j++) for (const s of [-1, 1]) prise(k, w / 2 + .04, y, s * d * (j % 2 ? .3 : .16), .13 + (j % 3) * .025, L[(j + q) % L.length], j + q);
+      if (c.fragile) for (const [y, z, r, l] of [[.2, .1, .5, 1.5], [-.5, -.3, -.6, 1.1], [.7, .5, -.5, .9], [-.2, .6, .9, .8]]) k.box(.05, l, .07, NOIR, 'mat', w / 2 + .03, y, z, r, 0, 0, 0); } k.at(0, 0, 0, 0);
+    if (c.quatre) { k.cyl(.62, .74, .3, FONTE, 'metal', 0, h / 2 + .13, 0, 0, 0, 0, 14); k.cyl(.02, .5, .7, FONTE, 'metal', 0, h / 2 + .6, 0, 0, 0, 0, 14); k.cyl(.74, .5, .3, FONTE, 'metal', 0, -h / 2 - .13, 0, 0, 0, 0, 14); k.cyl(.05, .05, 12, NOIR, 'metal', 0, h / 2 + 6.5, 0, 0, 0, 0, 6); for (const q of [0, 1, 2, 3]) { k.at(0, 0, 0, q * 1.5708); k.box(.5, .1, .16, JAUNE, 'mat', .5, h / 2 + .22, 0); } k.at(0, 0, 0, 0); }
+    else { k.cyl(.02, .3, .5, b, 'pierre', 0, h / 2 + .2, -d * .22, 0, 0, 0, 5); k.cyl(.02, .34, .7, a, 'pierre', 0, h / 2 + .28, d * .14, 0, 0, 0, 5); k.cyl(.36, .02, .8, b, 'pierre', 0, -h / 2 - .32, 0, 0, 0, 0, 5); for (const s of [-1, 1]) ficelle(k, 0, h / 2 - .1, s * d * .4, 12); } },
   // Un laser se lit toujours : deux boîtiers et une ligne sombre au repos, orange qui clignote avant l'allumage, rouge quand il brûle.
   rayon(k, c) { const v = c.hy > c.hz, L = (v ? c.hy : c.hz) * 2; for (const s of [-1, 1]) { k.box(.95, v ? .3 : .5, v ? .5 : .3, NOIR, 'metal', 0, v ? s * L / 2 : 0, v ? 0 : s * L / 2, 0, 0, 0, .05); k.box(.97, v ? .1 : .52, v ? .52 : .1, JAUNE, 'mat', 0, v ? s * (L / 2 + .06) : 0, v ? 0 : s * (L / 2 + .06), 0, 0, 0, .02); } },
   trait(k, c, n) { const v = c.hy > c.hz, L = (v ? c.hy : c.hz) * 2 - .2, col = ['#5b2a30', '#ff9a1f', '#ff2036'][n], r = [.022, .035, .085][n]; for (const x of [-.32, .32]) { if (n) k.cyl(r, r, L, col, 'glow', x, 0, 0, v ? 0 : 1.571, 0, 0, 7); else for (let j = 0; j < L / .4; j++) { const q = -L / 2 + .2 + j * .4; k.cyl(r, r, .24, col, 'mat', x, v ? q : 0, v ? 0 : q, v ? 0 : 1.571, 0, 0, 5); } for (const s of [-1, 1]) k.sph(.1 + n * .025, n ? col : '#6d2b33', n ? 'glow' : 'plast', x, v ? s * (L / 2 - .02) : 0, v ? 0 : s * (L / 2 - .02)); } },
@@ -87,7 +100,7 @@ export function supports(k, c, y0) {
   if (c.kind === 'balance') for (const t of [-1, 1]) { k.at(...P(0, c.h / 2 + c.mv.L, t * (c.d / 2 - .15)), yaw); treillis(k, 4.6, .4, .4, '#e2751b'); for (const s of [-1, 1]) ficelle(k, s * 2, .2, 0, 7); }
   if (c.kind === 'planche') { for (const t of [-1, 1]) { k.at(...P(0, 1, t * (c.d / 2 + .05)), yaw); k.cyl(.035, .035, 2.05, '#c9a86a', 'bois', 0, 0, 0, 0, 0, 1.571, 5); k.cyl(.03, .03, 1, '#c9a86a', 'bois', .8, -.45, 0, 0, 0, 0, 5); if (c.rg % 3 === 0) ficelle(k, .8, 0, 0, 12); } }
 }
-export const tourne = new Set(['nacelle', 'pale', 'rouage', 'bascule', 'balance', 'ventilo', 'danse', 'rayon', 'pics', 'porte', 'broyeur', 'barrage', 'cabine', 'planche', 'tronc']);
+export const tourne = new Set(['roche', 'nacelle', 'pale', 'rouage', 'bascule', 'balance', 'ventilo', 'danse', 'rayon', 'pics', 'porte', 'broyeur', 'barrage', 'cabine', 'planche', 'tronc']);
 // Prépare les sous-pièces d'un groupe mobile. K fabrique un groupe à partir d'un dessin.
 export function garnir(g, c, K, G0, y0) {
   const u = g.userData, ajoute = (f, y = 0) => { const h = K(q => f(q, c)); h.position.y = y; g.add(h); return h; };
@@ -100,7 +113,8 @@ export function garnir(g, c, K, G0, y0) {
 }
 export function animer(g, c, T, dt) {
   const u = g.userData, R = g.rotation;
-  if (c.kind === 'nacelle' || c.kind === 'pale') R.y = c.yaw + (c.a || 0);
+  if (c.kind === 'roche') { const s = c.v === 1 ? .03 * Math.min(1, c.w8 * 2) : 0; R.y = c.yaw + (c.om ? c.a || 0 : 0); R.x = Math.sin(T * 47) * s; R.z = Math.sin(T * 55) * s; }
+  else if (c.kind === 'nacelle' || c.kind === 'pale') R.y = c.yaw + (c.a || 0);
   else if (c.kind === 'rouage') R.z = -c.sens * T / c.r + (c.rg % 2 ? .196 : 0);
   else if (c.kind === 'tronc') R.x = c.sens * T / c.r;
   else if (c.kind === 'bascule') R.z = c.s || 0;

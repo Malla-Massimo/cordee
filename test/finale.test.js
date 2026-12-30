@@ -18,7 +18,7 @@ test('un but plus bas : la fête s’y passe, puis on se rattache et on continue
   const E = lv.etapes[lv.zones[1].etape], s = new Sim(lv.cols, 3, poserSur(lv, E.route), 5, lv); s.players.forEach(p => p.k = E.route); s.but = E.base; jouer(s, 160, s => s.fin?.ph === PODIUM); assert.equal(s.fin.pad, E.pad); assert.ok(demander(s, 'suite')); assert.equal(s.fin, null); assert.equal(s.links.length, 2); assert.ok(jouer(s, 60, s => s.players.some(p => p.ground > 0 && p.y > E.base + 2)) != null, 'la cordée repart'); assert.equal(s.fin, null);
 });
 test('les stats comptent les chutes, les coups et le leader', () => {
-  const s = new Sim(lv.cols, 2, poserSur(lv, 0), 5, lv); s.players.forEach(p => p.k = 0); s.but = 3000; jouer(s, 1, () => false, false); const [a, b] = s.players;
+  const s = new Sim(lv.cols, 2, poserSur(lv, 1), 5, lv); s.players.forEach(p => p.k = 1); s.but = 3000; jouer(s, 1, () => false, false); const [a, b] = s.players;
   for (const p of [a, b]) p.y += 12; a.stat.h = b.stat.h = a.y; jouer(s, 3, () => false, false); assert.equal(a.stat.chutes, 1); assert.ok(Math.abs(a.stat.perdu - 12) < 1.5); a.batte = 3; a.yaw = Math.atan2(b.x - a.x, b.z - a.z); a.in.frappe = true; jouer(s, .1, () => false, false); assert.equal(a.stat.ko, 0, 'la batte n’est pas encore passée'); jouer(s, .15, () => false, false); assert.equal(a.stat.ko, 1); a.stat.tete = 50; const P = bilan(s).prix; assert.equal(P.find(x => x.t === 'Leader du groupe').i, 0); assert.equal(P.find(x => x.t === 'Traître à la batte').i, 0);
 });
 // Une vraie partie en ligne, sans réseau : la salle parle à des joueurs qui simulent chez eux.

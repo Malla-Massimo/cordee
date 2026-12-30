@@ -2,7 +2,7 @@
 import { rank } from './sim.js';
 import { reprise } from './level.js';
 import { asseoir, assis, piste, VOIES, LARGE } from './engins.js';
-export const TOUR = 127; // une tour où chaque épreuve existe au moins une fois
+export const TOUR = 128; // une tour où chaque épreuve existe au moins une fois
 // [nom technique, titre, ce qu'il faut faire]. Le nom technique « voiture:trou » pose la cordée juste avant cet obstacle.
 export const LISTE = [
   ['Rythme et raccourcis', [
@@ -17,6 +17,11 @@ export const LISTE = [
     ['train:trou', 'Rail cassé', 'Change de voie avant le trou.'], ['train:wagon', 'Wagon à l’arrêt', 'Change de voie avant le wagon.'], ['train:bloc', 'Caisse sur la voie', 'Change de voie.'], ['train:barre', 'Barrière', 'Espace pour faire sauter le train.']]],
   ['Grimper', [
     ['filet', 'Grillage à lasers et à pics', 'E pour t’accrocher, traverse sur le côté, passe au bon moment.'], ['murs', 'De mur en mur', 'Accroché, Espace pour sauter en face, en gardant E.'], ['paroi', 'Paroi grillagée', 'E, puis monte et saute en haut.'], ['grillage', 'Grillage à passer', 'Grimpe d’un côté, redescends de l’autre.'], ['os', 'Treillis d’os', 'Monte d’os en os.'], ['echafaud', 'Échafaudage', 'Trouve le trou de chaque étage.'], ['conteneurs', 'Conteneurs empilés', 'E pour attraper le bord, Espace pour te hisser.'], ['silo', 'Escalier du silo', 'Monte autour de la cuve.']]],
+  ['Escalade, sans jamais se poser', [
+    ['falaise', 'Falaise à traverser', 'E pour t’accrocher. Avance de côté, puis Espace en poussant vers la roche suivante. Les pans fissurés se décrochent.'],
+    ['prises', 'Mur à prises', 'Garde E et bondis de prise en prise : pousse vers la suivante, puis Espace. Les prises fissurées lâchent.'],
+    ['piliers', 'Piliers qui tournent', 'Accroche-toi, laisse-toi emmener de l’autre côté, et bondis quand tu es face au pilier suivant.'],
+    ['parois', 'Murs qui montent et descendent', 'Bondis d’un mur à l’autre, vers l’avant, quand ils se croisent.']]],
   ['Équilibre et précision', [
     ['fil', 'Tuyaux très fins', 'Marche bien droit, sans sauter.'], ['tuyaux', 'Gros tuyaux', 'Celui du milieu est cassé.'], ['corniche', 'Corniche et pistons', 'Passe quand le piston est rentré.'], ['rondins', 'Rondins qui tournent', 'Marche à contresens pour rester dessus.'], ['geante', 'Rouleau géant', 'Marche dessus pour le faire rouler, sur toute la rampe, jusqu’en haut.'], ['rouages', 'Engrenages', 'Marche à contresens, puis saute.'], ['bascule', 'Bascule', 'Répartissez-vous pour ne pas glisser.'], ['pont', 'Pont qui lâche', 'Saute de planche en planche. Deux sur trois cèdent : ne traîne pas.'], ['vallons', 'Piliers', 'Une suite de petits sauts.']]],
   ['Ça cogne', [

@@ -1,4 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
+import { TOUR, lieux } from '../maquette/atelier.js';
 import { Sim, brain, rank } from '../maquette/sim.js'; import { build, poserSur } from '../maquette/level.js'; import { Salle } from '../serveur/salle.js'; import { Ligne } from '../maquette/enligne.js';
 const lv = build(), R = lv.route, trouve = k => R.findIndex(r => r.c.kind === k);
 const jouer = (k, n, fin, max = 60, pas = () => { }) => { const s = new Sim(lv.cols, n, poserSur(lv, k), 5, lv); s.players.forEach(p => p.k = k); for (let t = 0; t < max * 60; t++) { s.players.forEach((p, i) => brain(s, i, 0, R, true)); s.step(1 / 60); pas(s); if (fin(s)) return s; } return null; };
@@ -43,7 +44,7 @@ test('en ligne, chacun voit la voiture au même endroit, et un nouveau venu mont
   assert.equal(c.v, 2); assert.ok(vu > 300, `vu ${vu}`); assert.ok(ecart < 3, `écart ${ecart.toFixed(2)} m`);
 });
 test('le rouleau géant suit la position : immobile au milieu, en avant devant, en arrière derrière, et il emporte qui ne bouge pas', () => {
-  const c = lv.cols.find(c => c.geante), essai = (d, sec, s0 = 0) => { const s = new Sim(lv.cols, 2, i => [c.x0 + c.ux * d + c.m[1] * (i - .5) * 1.4, c.y0 + Math.sqrt(c.r ** 2 - d * d) + .03, c.z0 + c.uz * d + c.m[7] * (i - .5) * 1.4, 0], 5, lv); c.s = s0; if (s0) s.players.forEach(p => { p.x += c.ux * s0; p.y += c.uy * s0; p.z += c.uz * s0; }); for (let t = 0; t < sec * 60; t++) s.step(1 / 60); return { v: c.v, s: c.s - s0, o: (s.players[0].x - c.x) * c.ux + (s.players[0].z - c.z) * c.uz }; };
+  const lv = build(TOUR), c = lv.cols.find(c => c.geante), essai = (d, sec, s0 = 0) => { const s = new Sim(lv.cols, 2, i => [c.x0 + c.ux * d + c.m[1] * (i - .5) * 1.4, c.y0 + Math.sqrt(c.r ** 2 - d * d) + .03, c.z0 + c.uz * d + c.m[7] * (i - .5) * 1.4, 0], 5, lv); c.s = s0; if (s0) s.players.forEach(p => { p.x += c.ux * s0; p.y += c.uy * s0; p.z += c.uz * s0; }); for (let t = 0; t < sec * 60; t++) s.step(1 / 60); return { v: c.v, s: c.s - s0, o: (s.players[0].x - c.x) * c.ux + (s.players[0].z - c.z) * c.uz }; };
   assert.ok(Math.abs(essai(0, 3).s) < .1); const av = essai(.6, .8); assert.ok(av.v > .5 && av.o > .6, JSON.stringify(av)); const ar = essai(-.6, .8, 1.5); assert.ok(ar.v < -.5 && ar.o < -.6, JSON.stringify(ar));
 });
 test('chaque numéro donne une tour de 3000 m qui lui est propre, et toujours la même', () => {
@@ -120,4 +121,12 @@ test('un bloc qui sort du sol n’éjecte que s’il pousse : à l’arrêt, c�
   for (const b of S) for (let ph = 0; ph < 40; ph++) for (const haut of [0, 1]) { const y = b.y + b.hy, s = new Sim(lv.cols, 2, i => haut ? [b.x, y + .1, b.z, 0] : [b.x - b.m[0] * 1.3, y + .1, b.z - b.m[6] * (1.3), 0], 5, lv); s.t = ph * .25; let sorti = 0, coup = 0;
     for (let t = 0; t < 20; t++) { const B = b.y - (b.y0 ?? b.y); s.players.forEach(p => Object.assign(p.in, { x: haut ? 0 : b.m[0], z: haut ? 0 : b.m[6], run: true })); s.step(1 / 60); if (B > 4 && Math.abs(b.vy) < .01) sorti++; if (s.players[0].sonne > 0) coup = 1; } if (!haut && sorti >= 19) { murs++; assert.equal(coup, 0, 'frôler un bloc immobile ne fait rien'); } if (haut && coup) coups++; }
   assert.ok(murs > 5, `${murs} murs`); assert.ok(coups > 5, `${coups} éjectés`);
+});
+test('escalade : on ne tient jamais debout sur une paroi, on saute là où l’on pousse, et la cordée passe les quatre passages', () => {
+  const lv = build(TOUR), P = lieux(lv, 'prises')[0], c = lv.route[P.k + 1].c.roc ? lv.route[P.k + 1].c : lv.route.slice(P.k).find(r => r.c.roc).c;
+  // Lâché sur le dessus d'une prise : il glisse et tombe.
+  let s = new Sim(lv.cols, 1, () => [c.x + c.m[0] * .1, c.y + c.hy + .05, c.z + c.m[6] * .1, 0], 5, lv), p = s.players[0]; for (let t = 0; t < 90; t++) { s.step(1 / 60); assert.notEqual(p.col, c, 'debout sur la prise'); } assert.ok(p.y < c.y - 1.5, 'il est resté dessus');
+  // Accroché : Espace en poussant de côté fait partir de ce côté-là, sans s'éloigner du mur.
+  for (const u of [-1, 1]) { s = new Sim(lv.cols, 1, () => [c.x + c.m[0] * .7, c.y - 1.4, c.z + c.m[6] * .7, 0], 5, lv); p = s.players[0]; p.in.grab = true; for (let t = 0; t < 20; t++) s.step(1 / 60); assert.equal(p.grab?.c, c, 'pas accroché'); const x = p.x, z = p.z; Object.assign(p.in, { x: c.m[2] * u, z: c.m[8] * u, jump: true }); s.step(1 / 60); p.in.grab = false; for (let t = 0; t < 14; t++) s.step(1 / 60); const l = (p.x - x) * c.m[2] + (p.z - z) * c.m[8], d = (p.x - x) * c.m[0] + (p.z - z) * c.m[6]; assert.ok(l * u > .8 && Math.abs(d) < .3, `parti de ${l.toFixed(1)}, écarté de ${d.toFixed(1)}`); }
+  for (const id of ['falaise', 'prises', 'piliers', 'parois']) { const L = lieux(lv, id); assert.ok(L.length, id); let ok = 0; for (const l of L) for (const n of [1, 2, 4]) { const s = new Sim(lv.cols, n, poserSur(lv, l.k), 5, lv); s.choix = 0; s.players.forEach(p => p.k = l.k); for (let t = 0; t < 3600 && !ok; t++) { s.players.forEach((_, i) => brain(s, i, 0, lv.route)); s.step(1 / 60); if (s.players.every(p => rank(p) >= l.fin)) ok++; } } assert.ok(ok, `${id} : personne ne passe`); }
 });

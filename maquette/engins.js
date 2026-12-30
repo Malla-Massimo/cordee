@@ -154,7 +154,7 @@ export function lasers(sim) {
 export const tenue = n => 1 + .55 * n; // une planche fendue tient plus longtemps quand la cordée est longue
 // Mécaniques qui répondent au poids et aux pas : bascule, cages à contrepoids, planches qui lâchent.
 export function rouages(sim, c, h) {
-  const P = sim.players, dessus = c => P.filter(p => p.par < 0 && p.ground > 0 && p.col === c), y = c.y;
+  const P = sim.players, dessus = c => P.filter(p => p.par < 0 && (p.ground > 0 && p.col === c || c.roc && p.grab?.c === c)), y = c.y;
   if (c.balance) { const L = dessus(c); if (c.ux == null) { c.ux = Math.cos(c.yaw); c.uz = -Math.sin(c.yaw); } let q = 0; for (const p of L) q += (p.x - c.x) * c.ux + (p.z - c.z) * c.uz;
     c.v += (L.length ? -q * 1.15 / (1 + L.length * .5) : (.22 - c.s) * 3) * h; c.v -= c.v * 2.2 * h; c.v = cl(c.v, -.8, .8); c.s += c.v * h; if (Math.abs(c.s) > .27) { c.s = Math.sign(c.s) * .27; c.v = 0; }
     const a = Math.cos(c.s), b = Math.sin(c.s), C = Math.cos(c.yaw), S = Math.sin(c.yaw), m = c.m; m[0] = C * a; m[1] = -C * b; m[2] = S; m[3] = b; m[4] = a; m[5] = 0; m[6] = -S * a; m[7] = S * b; m[8] = C; c.wl = c.v; return; }
@@ -163,6 +163,6 @@ export function rouages(sim, c, h) {
     const yb = B.y; c.y = c.y0 - c.mv.y * c.s; B.y = B.y0 + c.mv.y * c.s; c.vy = (c.y - y) / h; B.vy = (B.y - yb) / h; for (const q of [c, B]) if (Math.abs(q.vy) > 20) q.vy = 0; return; }
   // planche : elle tremble dès qu'on marche dessus, lâche, puis se remet en place
   if (c.v === 0) { if (dessus(c).length) { c.v = 1; c.w8 = 0; } return; }
-  c.w8 += h; if (c.v === 1) { if (c.w8 > tenue(P.length)) { c.v = 2; c.w8 = 0; } } else { c.s = Math.min(14, 9 * c.w8 * c.w8); if (c.w8 > 2.2) { c.v = c.s = c.w8 = 0; } }
+  c.w8 += h; if (c.v === 1) { if (c.w8 > tenue(P.length)) { c.v = 2; c.w8 = 0; if (c.roc) for (const p of P) if (p.grab?.c === c) { p.grab = null; p.noGrab = .4; p.dit = 'lache'; } } } else { c.s = Math.min(14, 9 * c.w8 * c.w8); if (c.w8 > 2.2) { c.v = c.s = c.w8 = 0; } }
   c.y = c.y0 - c.s; c.vy = c.v === 2 ? Math.max(-18, (c.y - y) / h) : 0; if (c.vy > 0) c.vy = 0;
 }
