@@ -293,7 +293,7 @@ export class Vue {
   // Fabrique le décor d'une étape (25 m), par petits morceaux pour ne pas bloquer l'image. Les sommets sont relatifs au bas de l'étape.
   *fabriquer(e) {
     const level = this.level, E = level.etapes[e], Z = level.zones[E.zone], S = SKIN[Z.id], st = this.st, k = new Kit(st), pap = this.style === 'papier', y0 = E.base, H = E.top - E.base, rnd = hasard(77 + e), G0 = new THREE.Group(), mob = []; G0.position.y = y0;
-    const cols = level.route.slice(E.route, level.etapes[e + 1]?.route ?? level.route.length).map(r => r.c); this.chemin ||= new Set(level.route.map(r => r.c)); for (const c of level.cols) if (c.e === e && !this.chemin.has(c)) cols.push(c); // dont le cœur de la tour
+    const cols = level.route.slice(E.route, level.etapes[e + 1]?.route ?? level.route.length).map(r => r.c); this.chemin ||= new Set(level.route.map(r => r.c)); for (const c of level.cols) if (c.e === e && !c.dalle && !this.chemin.has(c)) cols.push(c); // dont le cœur de la tour
     for (const c of cols) {
       const x = c.x0 ?? c.x, y = (c.y0 ?? c.y) - y0, z = c.z0 ?? c.z, i = c.vi, K2 = () => new Kit(st), part = q => { const g = q.out(this.mats); G0.add(g); return g; };
       if (c.kind === 'coeur') { k.at(x, y, z); S.coeur(k, c.h); if (Z.id === 'glace' || Z.id === 'espace') k.at(x, y, z); yield; continue; }

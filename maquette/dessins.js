@@ -46,13 +46,12 @@ function ruban(k, C, u0, u1, h0, h1, col, mat, garde, pas = 1) { // bande posée
   if (!v.length) return; for (let i = 0; i < v.length; i += 9) { /* sens des faces : le dessus doit regarder vers le haut */ } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); if (g.attributes.normal.getY(0) < 0) { const p = g.attributes.position.array; for (let i = 0; i < p.length; i += 9) for (let j = 0; j < 3; j++) { const t = p[i + 3 + j]; p[i + 3 + j] = p[i + 6 + j]; p[i + 6 + j] = t; } g.computeVertexNormals(); } k.add(g, col, mat);
 }
 function route(k, c, y0) {
-  const C = c.course, train = c.kind === 'train', hw = LARGE[c.kind], o = {}, trous = C.obst.filter(q => q.t === 'trou'), T = (s, u) => trous.some(q => s > q.s && s < q.s + q.l && u > q.u0 && u < q.u1), nu = s => C.nu.some(q => s > q[0] && s < q[1]);
+  const C = c.course, train = c.kind === 'train', hw = LARGE[c.kind], o = {}, trous = C.obst.filter(q => q.t === 'trou'), T = (s, u) => trous.some(q => s > q.s && s < q.s + q.l && u > q.u0 && u < q.u1);
   const pose = (s, u, h) => { piste(C.P, s, u, h, o); k.at(o.x, o.y - y0, o.z, Math.atan2(o.tx, o.tz), 0, -Math.atan(o.p)); };
   k.bas = -y0;
   if (!train) {
     const coupes = [...new Set([-hw, 0, hw, ...trous.flatMap(q => [q.u0, q.u1]).filter(u => Math.abs(u) < hw)])].sort((a, b) => a - b); coupes.slice(1).forEach((b, i) => { const a = coupes[i]; ruban(k, C, a, b, -.45, 0, '#4a4d59', 'mat', s => !T(s, (a + b) / 2)); }); for (const s0 of [-1, 1]) { const a = Math.min(s0 * (hw + .03), s0 * (hw - .22)); ruban(k, C, a, a + .25, -.5, .03, BLANC, 'mat', s => !T(s, s0 * (hw - .2))); }
     ruban(k, C, -.09, .09, 0, .02, JAUNE, 'mat', s => Math.floor(s / 2) % 2 && !T(s, 0));
-    for (const s0 of [-1, 1]) { const a = Math.min(s0 * hw, s0 * (hw + .12)); ruban(k, C, a, a + .12, .35, .62, ROUGE, 'plast', s => !nu(s) && !T(s, s0 * (hw - .2)) && s > 2, 1); for (let s = 3; s < C.L; s += 2) if (!nu(s) && !T(s, s0 * (hw - .2))) { pose(s, s0 * (hw + .06), .1); k.box(.1, 1.1, .1, BLANC, 'bois', 0, 0, 0, 0, 0, 0, 0); } }
   } else {
     for (const v of VOIES) for (const s0 of [-1, 1]) { const u = v + s0 * .72; ruban(k, C, u - .06, u + .06, 0, .12, '#b9c2c8', 'metal', s => !T(s, v)); }
     for (const u of [-3.6, -1.2, 1.2, 3.6]) ruban(k, C, u - .14, u + .14, -.55, -.2, '#7a5236', 'bois', s => !T(s, u - .2) && !T(s, u + .2));
@@ -70,9 +69,8 @@ function route(k, c, y0) {
     else if (q.t === 'trou' && !train && (q.u0 > -8 || q.u1 < 8)) { // un trou à contourner : bord rayé et plots
       const a = Math.max(-hw, q.u0), b = Math.min(hw, q.u1), m = (a + b) / 2, w = b - a; for (const s of [q.s - .25, q.s + q.l + .25]) { pose(s, m, 0); rayures(k, w, .04, .4, 0, .02, 0, Math.round(w * 2)); }
       for (const u of [a, b]) if (Math.abs(u) < hw) for (const s of [q.s - 1, q.s + q.l / 2, q.s + q.l + .8]) { pose(s, u, 0); k.cyl(.04, .24, .7, ROUGE, 'plast', 0, .37, 0, 0, 0, 0, 10); k.cyl(.12, .165, .16, BLANC, 'mat', 0, .4, 0, 0, 0, 0, 10); k.box(.55, .05, .55, NOIR, 'plast', 0, .03, 0, 0, 0, 0, 0); } }
-    else if (q.t === 'trou') { pose(q.s - .2, 0, 0); if (q.u0 < -8 && q.u1 > 8) for (let j = 0; j < 8; j++) k.box(hw / 4, .03, .3, j % 2 ? NOIR : JAUNE, 'mat', -hw + (j + .5) * hw / 4, .02, 0, 0, 0, 0, 0); else { const u = q.u0 > -9 ? 1 : -1; pose(q.s - 7, -u * (hw + .3), 0); k.box(.1, 2.6, .1, BLANC, 'bois', 0, 1.3, 0); k.box(1.5, .6, .06, BLEU, 'mat', 0, 2.5, 0, 0, 0, 0, .02); /* flèche vers le côté sûr */ const w = u; k.box(.8, .12, .1, BLANC, 'mat', 0, 2.5, 0, 0, 0, 0, 0); k.add(new THREE.ConeGeometry(.24, .34, 3).rotateZ(w > 0 ? -1.571 : 1.571), BLANC, 'mat', w * .5, 2.5, 0); } }
+    else if (q.t === 'trou') { if (q.pu != null) for (let j = 0; j < 3; j++) { pose(q.s + q.l / 2, q.pu + (j - 1) * .37, 0); k.box(.34, .16, q.l + .8, j % 2 ? '#c99556' : '#d9a860', 'bois', 0, -.06, 0, 0, 0, 0, .02); } pose(q.s - .2, 0, 0); if (q.u0 < -8 && q.u1 > 8) for (let j = 0; j < 8; j++) k.box(hw / 4, .03, .3, j % 2 ? NOIR : JAUNE, 'mat', -hw + (j + .5) * hw / 4, .02, 0, 0, 0, 0, 0); else { const u = q.u0 > -9 ? 1 : -1; pose(q.s - 7, -u * (hw + .3), 0); k.box(.1, 2.6, .1, BLANC, 'bois', 0, 1.3, 0); k.box(1.5, .6, .06, BLEU, 'mat', 0, 2.5, 0, 0, 0, 0, .02); /* flèche vers le côté sûr */ const w = u; k.box(.8, .12, .1, BLANC, 'mat', 0, 2.5, 0, 0, 0, 0, 0); k.add(new THREE.ConeGeometry(.24, .34, 3).rotateZ(w > 0 ? -1.571 : 1.571), BLANC, 'mat', w * .5, 2.5, 0); } }
   }
-  for (const [a] of C.nu) for (const s of [-1, 1]) { pose(a - 1, s * (hw + .1), 0); k.box(.1, 1.6, .1, NOIR, 'metal', 0, .8, 0); k.box(.7, .7, .06, ROUGE, 'mat', 0, 1.7, 0, 0, 0, .785); k.box(.1, .4, .1, BLANC, 'mat', 0, 1.75, 0); }
 }
 // Une éolienne : trois pales dans le plan qui coupe la route.
 export function eoliennes(c, kit, sortie, G0, y0) {
@@ -97,5 +95,10 @@ export function parachute(k, col) { const n = 8, r = 1.25; for (let j = 0; j < n
 
 // Place la voiture ou les wagons à chaque image.
 export function conduire(gs, c, y0, T) {
-  gs.forEach((g, j) => { const o = wagon(c, c.kind === 'train' ? W[j] : 0), sec = c.choc > 0 ? Math.sin(T * 60) * .06 * c.choc : 0; g.position.set(o.x, o.y - y0 + sec, o.z); g.rotation.order = 'YXZ'; g.rotation.set(-Math.atan(o.p) - (c.h > .1 && c.kind !== 'train' ? Math.max(-.4, Math.min(.35, (c.vh || 0) * .05)) : 0), Math.atan2(o.tx, o.tz) + (c.kind === 'voiture' ? -(c.vu || 0) * .045 : 0), c.kind === 'train' ? sec : (c.vu || 0) * .02 + sec); if (g.userData.fumee) { const f = g.userData.fumee; f.visible = c.v === 1; f.scale.setScalar(.8 + .25 * Math.sin(T * 9)); } });
+  const train = c.kind === 'train', epave = c.v === 5, tombe = c.v === 4;
+  gs.forEach((g, j) => { const o = wagon(c, train ? W[j] : 0), sec = c.choc > 0 ? Math.sin(T * 60) * .06 * c.choc : 0, F = g.userData.fumee; g.visible = !(c.v === 2 && c.s < c.course.L - 3); g.position.set(o.x, o.y - y0 + sec, o.z); g.rotation.order = 'YXZ';
+    g.rotation.set(-Math.atan(o.p) - (c.h > .1 && !train ? Math.max(-.4, Math.min(.35, (c.vh || 0) * .05)) : 0), Math.atan2(o.tx, o.tz) + (train ? 0 : -(c.vu || 0) * .045), train ? sec : (c.vu || 0) * .02 + sec);
+    if (epave) { const f = Math.min(1, c.w8 * 3), s = j % 2 ? -1 : 1; g.position.y += (Math.sin(f * 3.1416) * 1.1 + .28) * f; g.rotation.y += s * (.35 + j * .12) * f; g.rotation.z += s * (.5 - j * .09) * f; g.rotation.x += (j ? .08 : .22) * f; } // déraillé : chaque wagon de travers
+    if (tombe) { g.rotation.x += c.w8 * (.9 + j * .2); g.rotation.z += c.w8 * (j % 2 ? -.7 : .7); }
+    if (F) { F.visible = c.v === 1 || epave; F.scale.setScalar((epave ? 1.9 : .8) + .25 * Math.sin(T * 9)); } });
 }

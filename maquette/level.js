@@ -1,7 +1,7 @@
 // La tour : 10 thèmes de 300 m. Tout le parcours est tiré au sort à partir d'une graine : même graine, même tour partout,
 // découpé en étapes de 25 m. Chaque étape commence par un palier et contient une épreuve à passer ensemble.
 import { Calcul as Math } from './calcul.js'; // même tour sur le serveur et dans tous les navigateurs
-import { LARGE, VOIES } from './engins.js';
+import { LARGE, VOIES, piste } from './engins.js';
 import { TAILLES, NEUVES, epreuves, place } from './epreuves.js';
 const mat = (yaw = 0, pitch = 0) => { const c = Math.cos(yaw), s = Math.sin(yaw), a = Math.cos(pitch), b = Math.sin(pitch); return [c * a, -c * b, s, b, a, 0, -s * a, s * b, c]; };
 // plus : l'élément propre au thème. glisse : adhérence. grav : pesanteur.
@@ -26,7 +26,7 @@ const melange = (L, R) => { const a = L.slice(); for (let i = a.length - 1; i > 
 const pioche = (L, R, n) => { const S = []; while (S.length < n) { const m = melange(L, R); while (S.length && S.slice(-2).includes(m[0])) m.push(m.shift()); S.push(...m); } return S; };
 // Les obstacles de la route. v : le côté par où passer, lu par le pilote automatique.
 function parcours(N, R, hw) {
-  const obst = [], nu = [], T = pioche(['trou', 'slalom', 'glisse', 'mur', 'saut', 'demi', 'eol', 'chicane', 'nu', 'pont', 'duo', 'trou', 'mur', 'ilots'], R, 60); let s = 24, m = 0;
+  const obst = [], T = pioche(['trou', 'slalom', 'glisse', 'mur', 'saut', 'demi', 'eol', 'chicane', 'saut', 'pont', 'duo', 'trou', 'mur', 'ilots'], R, 60); let s = 24, m = 0;
   const bloc = (s, u, r, v) => obst.push({ t: 'bloc', s, u, r, v, d: Math.floor(R() * 3) }), trou = (s, l, u0, u1, v) => obst.push({ t: 'trou', s, l, u0, u1, v }), moitie = (s, l, c) => trou(s, l, c < 0 ? -9 : 0, c < 0 ? 0 : 9, -c * 2.1), milieu = (s, l, c) => trou(s, l, c < 0 ? -2 : -1, c < 0 ? 1 : 2, -c * 2.65);
   while (s < N - 34) { const o = T[m++], c = R() < .5 ? -1 : 1;
     if (o === 'trou') { const l = 5 + Math.floor(R() * 4); milieu(s, l, c); s += l + 11; } // un trou en plein milieu, à contourner
@@ -38,10 +38,10 @@ function parcours(N, R, hw) {
     else if (o === 'slalom') { for (let j = 0; j < 4; j++) bloc(s + j * 12, (j % 2 ? -c : c) * hw * .4, 1.15, (j % 2 ? c : -c) * 1.7); s += 49; }
     else if (o === 'glisse') { obst.push({ t: 'glisse', s, u: 0, r: .95, a: hw - 1.2, om: 1.1 + R() * .5, ph: R() * 6 }); s += 14; }
     else if (o === 'duo') { const om = 1 + R() * .3; for (let j = 0; j < 2; j++) obst.push({ t: 'glisse', s: s + j * 15, u: 0, r: .95, a: hw - 1.2, om: j ? -om : om, ph: R() * 6 }); s += 30; }
-    else if (o === 'saut') { s += 5; const w = R() < .4 ? hw * 1.9 : 3.4; obst.push({ t: 'rampe', s, l: 3.2, k: .36, u: w > 5 ? 0 : c * hw * .4, d: w }, { t: 'trou', s: s + 3.2, l: 5 + Math.floor(R() * 2), u0: -9, u1: 9 }); s += 25; }
+    else if (o === 'saut') { s += 5; const w = R() < .4, l = 5 + Math.floor(R() * 2); obst.push({ t: 'rampe', s, l: 3.2, k: .36, u: c * (w ? .9 : 1.6), d: w ? 6 : 3.4 }, { t: 'trou', s: s + 3.2, l, u0: -9, u1: 9, pu: -c * (hw - .55) }); s += 25; } // pu : une planche, pour ceux qui passent à pied
     else if (o === 'eol') { obst.push({ t: 'eol', s, c, om: .95 * c, ph: R() * 6 }); s += 16; }
-    else { nu.push([s - 3, s + 30]); for (let j = 0; j < 3; j++) bloc(s + 3 + j * 12, (j % 2 ? -c : c) * hw * .4, .95, (j % 2 ? c : -c) * 1.3); s += 40; } }
-  return { obst, nu };
+    else s += 1; }
+  return { obst };
 }
 // Les quatre voies : à chaque rang, une voie reste libre (f). Les autres se bouchent, se cassent, ou portent un wagon arrêté.
 function voies4(N, R) {
@@ -52,11 +52,23 @@ function voies4(N, R) {
     for (let v = 0; v < 4; v++) { if (v === g) continue; const q = R(); if (q > .62 + dur * .3 && !(v === f && !mis)) continue; mis++;
       if (wagon && q < .5) obst.push({ t: 'wagon', s: s + L / 2, l: L, u: VOIES[v], v }); else if (q < .22) obst.push({ t: 'trou', s: s - 1, l: 6, u0: VOIES[v] - 1.15, u1: VOIES[v] + 1.15, v }); else obst.push({ t: 'bloc', s, u: VOIES[v], r: .8, v }); }
     obst.push({ t: 'rang', s: s + (wagon ? L + 1 : 4.5), f: g }); f = g; s += (wagon ? L + 1 : 0) + 18 - dur * 3; }
-  return { obst, nu: [] };
+  return { obst };
+}
+// De quoi marcher sur les routes et les rails : des dalles de 3 m entre les trous, et les obstacles en dur.
+function dalles(cols, c) {
+  const { P, L, obst } = c.course, hw = LARGE[c.kind], o = {}, T = obst.filter(q => q.t === 'trou');
+  const boite = (s, u, l, h, d, y, k, plus) => { piste(P, s, u, 0, o); const yaw = Math.atan2(-o.tz, o.tx), p = Math.atan2(o.p + k, 1); cols.push({ t: 'b', x: o.x, y: o.y + y, z: o.z, hx: l / 2, hy: h / 2, hz: d / 2, w: l, h, d, r: l / 2, m: mat(yaw, p), yaw, kind: 'dalle', dalle: 1, zone: c.zone, e: c.e, gl: 1, g: c.g || 1, vi: 0, route: c.route, s0: s, ...plus }); };
+  const S = new Set(); for (let s = 0; s <= L; s += 3) S.add(Math.min(s, L)); S.add(L); for (const q of T) { S.add(q.s); S.add(q.s + q.l); } const A = [...S].filter(s => s >= 0 && s <= L).sort((a, b) => a - b);
+  for (let i = 0; i < A.length - 1; i++) { const a = A[i], b = A[i + 1], m = (a + b) / 2; let l = [[-hw, hw]]; if (b - a < .05) continue;
+    for (const q of T) if (m > q.s && m < q.s + q.l) l = l.flatMap(([x, y]) => q.u1 <= x || q.u0 >= y ? [[x, y]] : [[x, Math.max(x, q.u0)], [Math.min(y, q.u1), y]].filter(e => e[1] - e[0] > .2));
+    for (const [x, y] of l) boite(m, (x + y) / 2, b - a + .06, .4, y - x, -.2, 0); }
+  for (const q of obst) { if (q.pu != null) boite(q.s + q.l / 2, q.pu, q.l + .8, .3, 1.1, -.15, 0);
+    if (q.t === 'bloc') boite(q.s, q.u, q.r * 1.7, 1.3, q.r * 1.7, .65, 0, { mur: 1 }); else if (q.t === 'barre') boite(q.s, 0, .2, .55, hw * 2, .28, 0, { mur: 1 }); else if (q.t === 'rampe') boite(q.s + q.l / 2, q.u, q.l * 1.06, .3, q.d, q.l * q.k / 2 - .15, q.k);
+    else if (q.t === 'wagon') { const n = Math.max(1, Math.round(q.l / 4.6)); for (let j = 0; j < n; j++) boite(q.s - q.l / 2 + (j + .5) * q.l / n, q.u, q.l / n - .2, 2.35, 1.8, 1.17, 0, { mur: 1 }); } }
 }
 // graine : le numéro de la tour. Il en existe un million, chacune se plie en moins d'une seconde.
 export const nouvelle = () => 1 + Math.floor(globalThis.Math.random() * 999999);
-export function build(graine = 0) { for (let q = 0; ; q++) { const l = plier(graine, q); if (l) return l; } } // une tour qui se coince est retirée aussitôt, et tout le monde retombe sur la même
+export function build(graine = 0) { for (let q = 0; ; q++) { const l = plier(graine, q); if (l) { for (const c of l.cols.filter(c => c.course)) dalles(l.cols, c); return l; } } } // une tour qui se coince est retirée aussitôt, et tout le monde retombe sur la même
 function plier(graine, reprise) {
   const G0 = (graine * 104729 + reprise * 15485863) % 2147483647, RG = hasard(G0 + 77), ordre = [0, ...melange([1, 2, 3, 4, 5, 6, 7, 8], RG), 9].map(i => ZONES[i]); // on part du chantier, on finit au paradis, le reste change
   const VE = pioche(DEFIS, RG, 60), NE = pioche(NEUVES, RG, 60), LISTE = VE.flatMap((v, i) => [NE[i], v]), GRANDES = pioche(MONTEES, RG, 64);
@@ -170,7 +182,7 @@ function plier(graine, reprise) {
     const P = { X: [], Y: [], Z: [] }; let long = 0; const cum = [0]; for (let j = 1; j < X.length; j++) cum.push(long += Math.hypot(X[j] - X[j - 1], ZZ[j] - ZZ[j - 1])); const N = Math.floor(long); let j = 1; for (let s = 0; s <= N; s++) { const d = s * long / N; while (j < X.length - 1 && cum[j] < d) j++; const f = (d - cum[j - 1]) / (cum[j] - cum[j - 1] || 1); P.X.push(X[j - 1] + (X[j] - X[j - 1]) * f); P.Z.push(ZZ[j - 1] + (ZZ[j] - ZZ[j - 1]) * f); }
     const train = type === 'train', sm = t => t * t * (3 - 2 * t), HY = haut - y0, e0 = 12 / N, bo = Math.floor(3 + R() * 3); for (let s = 0; s <= N; s++) { const t = s / N, u = Math.max(0, Math.min(1, (t - e0) / (1 - 2 * e0))), l = u * .8 + sm(u) * .2; P.Y.push(y0 + HY * l + (train ? 1.3 : .9) * Math.sin(u * 3.1416) * Math.sin(u * 6.283 * bo)); }
     const hw = LARGE[type], { obst, nu } = train ? voies4(N, R) : parcours(N, R, hw);
-    const v = plus({ t: 'b', x: P.X[3], y: P.Y[3], z: P.Z[3], hx: 1.6, hy: .8, hz: 1, w: 3.2, h: 1.6, d: 2, r: 1.6, m: mat(0), yaw: 0, kind: type, fant: 1, e: n, zone: Z.id, g, route: k, course: { P, L: N, obst, nu, pentes: .36, arr: { x: B.x, y: B.y, z: B.z, hy: B.hy, w: B.w, d: B.d, m: B.m } } }); route.push({ c: v, top: y0 });
+    const v = plus({ t: 'b', x: P.X[3], y: P.Y[3], z: P.Z[3], hx: 1.6, hy: .8, hz: 1, w: 3.2, h: 1.6, d: 2, r: 1.6, m: mat(0), yaw: 0, kind: type, fant: 1, e: n, zone: Z.id, g, route: k, course: { P, L: N, obst, pentes: .36, arr: { x: B.x, y: B.y, z: B.z, hy: B.hy, w: B.w, d: B.d, m: B.m } } }); route.push({ c: v, top: y0 });
     B.route = k + 1; vb.k = k + 1; vols.push(vb); route.push({ c: B, top: haut }); av = B; y = haut; cap = hb;
     for (let s = 4; s < N; s += 6) { const x = P.X[s], z = P.Z[s]; if (Math.hypot(x, z) < 31) vols.push({ x, z, ux: 1, uz: 0, a: hw * .8, b: hw * .8, y0: P.Y[s] - 1, y1: P.Y[s] + .2, y2: P.Y[s] + 3.4, k, r: hw * 1.13, ext: 1 }); } marque(); A.gare = 1;
   };

@@ -12,8 +12,21 @@ test('sans personne au volant, la voiture finit quand même la route', () => {
   const k = trouve('voiture'), s = new Sim(lv.cols, 2, poserSur(lv, k - 1), 5, lv), c = R[k].c; s.players.forEach(p => p.k = k - 1); let t = 0;
   for (; t < 9000 && c.v !== 2; t++) { s.players.forEach((p, i) => { if (p.siege < 0) brain(s, i, 0, R, true); else Object.assign(p.in, { x: 0, z: 0, jump: false }); }); s.step(1 / 60); } assert.equal(c.v, 2);
 });
-test('pied au plancher et sans regarder, la voiture tombe parfois, mais elle est toujours remise sur la route', () => {
-  for (const c of lv.cols.filter(c => c.kind === 'voiture').slice(0, 6)) { const k = c.route, s = new Sim(lv.cols, 2, poserSur(lv, k - 1), 5, lv); s.players.forEach(p => p.k = k - 1); let bas = 0; for (let t = 0; t < 3600 && c.v !== 2; t++) { s.players.forEach((p, i) => { if (p.siege < 0) brain(s, i, 0, R, true); else Object.assign(p.in, { x: Math.sin(c.cap), z: Math.cos(c.cap), run: true, jump: false }); }); s.step(1 / 60); bas = Math.max(bas, c.v === 4 ? c.w8 : 0, c.v ? R[k - 1].top - s.players[0].y : 0); } assert.ok(bas < 26, `tombe de ${bas.toFixed(0)} m`); }
+// Une cordée conduite par des joueurs : `mains(p, c)` tient les commandes à bord, les robots font le reste à pied.
+const conduire = (c, n, max, mains, fin) => { const k = c.route, s = new Sim(lv.cols, n, poserSur(lv, k - 1), 5, lv); s.players.forEach(p => p.k = k - 1); let mene = true; const vus = new Set(); for (let t = 0; t < max * 60; t++) { s.players.forEach((p, i) => { brain(s, i, 0, R, true); if (mene && p.siege >= 0 && c.s > 25) { p.robot = false; Object.assign(p.in, { x: 0, z: 0, jump: false, run: false }, mains(p, c)); } }); s.step(1 / 60); vus.add(c.v); if (c.v >= 4) mene = false; if (fin(s, vus)) return { s, vus }; } return { s, vus, rate: true }; };
+const arrives = k => s => s.players.every(p => rank(p) > k && p.ground > 0 && p.siege < 0);
+test('aucune barrière : qui ne tourne pas quitte la route, toute la cordée tombe et retombe sur une plateforme', () => {
+  for (const c of lv.cols.filter(c => c.kind === 'voiture').slice(0, 4)) { let bas = 0; const r = conduire(c, 3, 60, (p, c) => ({ x: Math.sin(c.cap), z: Math.cos(c.cap), run: true }), (s, vus) => { if (vus.has(4)) bas = Math.max(bas, R[c.route - 1].top - Math.min(...s.players.map(p => p.y))); return vus.has(4) && c.v !== 4 && s.players.every(p => p.ground > 0 || p.pend > .3 || p.grab); }); assert.ok(r.vus.has(4), 'elle doit pouvoir tomber'); assert.ok(!r.rate, 'la cordée se rattrape'); assert.ok(bas > 5 && bas < 100, `perdu ${bas.toFixed(0)} m`); }
+});
+test('au premier obstacle le train déraille, et la cordée finit à pied sur les rails', () => {
+  for (const c of lv.cols.filter(c => c.kind === 'train').slice(0, 2)) for (const n of [2, 4]) { const r = conduire(c, n, 150, () => ({}), (s, vus) => vus.has(5) && arrives(c.route)(s)); assert.ok(r.vus.has(5), 'il doit dérailler'); assert.ok(!r.rate, `la cordée à ${n} doit arriver à pied`); }
+});
+test('à bord du train, le joueur choisit la voie et les robots ne s’en mêlent pas', () => {
+  const c = lv.cols.find(c => c.kind === 'train'), k = c.route, s = new Sim(lv.cols, 4, poserSur(lv, k - 1), 5, lv); s.players.forEach(p => p.k = k - 1); let ln = null, n = 0;
+  for (let t = 0; t < 3600 && n < 90; t++) { s.players.forEach((p, i) => { brain(s, i, 0, R, true); if (i === 0 && p.siege >= 0) { p.robot = false; Object.assign(p.in, { x: 0, z: 0, jump: false }); } }); s.step(1 / 60); if (c.v === 1) { ln ??= c.ln; n++; assert.equal(c.ln, ln); } } assert.equal(n, 90);
+});
+test('les rondins tournent : qui ne bouge pas est emporté sur le côté', () => {
+  const c = lv.cols.find(c => c.tronc), s = new Sim(lv.cols, 2, i => [c.x + i * .5 * c.m[0], c.y + c.r + .6, c.z + i * .5 * c.m[6], 0], 5, lv); let d = 0; for (let t = 0; t < 150; t++) { s.step(1 / 60); const p = s.players[0]; d = Math.max(d, ((p.x - c.x) * c.sx + (p.z - c.z) * c.sz) * Math.sign(c.sens)); } assert.ok(d > .8, `emporté de ${d.toFixed(2)} m`);
 });
 test('couper un laser fait partir le gant, qui pousse', () => {
   const l = lv.cols.find(c => c.laser && !c.mv.y), g = lv.cols[lv.cols.indexOf(l) + 1], s = new Sim(lv.cols, 2, i => [l.x0 ?? l.x, (l.y0 ?? l.y) - .5, (l.z0 ?? l.z) + i * .8, 0], 5, lv); let max = 0; for (let t = 0; t < 90; t++) { s.step(1 / 60); max = Math.max(max, g.s); } assert.ok(max > .9); assert.ok(g.s < .5);
