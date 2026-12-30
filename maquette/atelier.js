@@ -2,7 +2,7 @@
 import { rank } from './sim.js';
 import { reprise } from './level.js';
 import { asseoir, assis, piste, VOIES, LARGE } from './engins.js';
-export const TOUR = 20; // une tour où chaque épreuve existe au moins deux fois
+export const TOUR = 127; // une tour où chaque épreuve existe au moins une fois
 // [nom technique, titre, ce qu'il faut faire]. Le nom technique « voiture:trou » pose la cordée juste avant cet obstacle.
 export const LISTE = [
   ['Rythme et raccourcis', [
