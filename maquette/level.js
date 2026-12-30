@@ -1,6 +1,8 @@
 // La tour : 10 thèmes de 300 m. Le parcours est tiré au sort une fois pour toutes (mêmes graines partout),
 // découpé en étapes de 25 m. Chaque étape commence par un palier et contient une épreuve à passer ensemble.
-import { mat } from './sim.js';
+import { Calcul as Math } from './calcul.js'; // même tour sur le serveur et dans tous les navigateurs
+import { LARGE } from './engins.js';
+const mat = (yaw = 0, pitch = 0) => { const c = Math.cos(yaw), s = Math.sin(yaw), a = Math.cos(pitch), b = Math.sin(pitch); return [c * a, -c * b, s, b, a, 0, -s * a, s * b, c]; };
 // plus : l'élément propre au thème. glisse : adhérence. grav : pesanteur.
 export const ZONES = [
   { id: 'chantier', nom: 'Chantier', plus: 'tapis' }, { id: 'egypte', nom: 'Égypte' }, { id: 'rome', nom: 'Rome' }, { id: 'japon', nom: 'Japon', plus: 'roue' },
@@ -8,38 +10,43 @@ export const ZONES = [
   { id: 'enfer', nom: 'Enfer', plus: 'asc' }, { id: 'espace', nom: 'Espace', plus: 'roue', grav: .75 }, { id: 'paradis', nom: 'Paradis', plus: 'roue' }
 ];
 export const PAS = 300, ETAPE = 25, RAYON = 17; // RAYON : demi-largeur du terrain de jeu
-const D = { geante: [3.8, 3.8, 4.4], big: [5.4, 1.4, 3], small: [2.1, 1.3, 2.1], beam: [6.4, .5, .9], round: [2.3, 1.6, 2.3], ramp: [5.4, .4, 2.4], mover: [3.6, .5, 3], asc: [3.4, .5, 3], tapis: [5.2, .5, 2.4], roue: [3.6, .5, 3.6], long: [8, 1.1, 3.8], grue: [3.8, .6, 3], navette: [6.4, .6, 3.4], drone: [6, .4, 2.6], tyro: [6.6, .3, .5], tremplin: [2.8, .6, 2.8], pente: [7, .4, 4.4], pad: [9, 1, 6.4] };
+const D = { geante: [3.8, 3.8, 4.4], big: [5.4, 1.4, 3], small: [2.1, 1.3, 2.1], beam: [6.4, .5, .9], round: [2.3, 1.6, 2.3], ramp: [5.4, .4, 2.4], mover: [3.6, .5, 3], asc: [3.4, .5, 3], tapis: [5.2, .5, 2.4], roue: [3.6, .5, 3.6], long: [8, 1.1, 3.8], grue: [3.8, .6, 3], navette: [6.4, .6, 3.4], drone: [6, .4, 2.6], tyro: [6.6, .3, .5], tremplin: [2.8, .6, 2.8], pente: [7, .4, 4.4], pad: [9, 1, 6.4],
+  couloir: [11, 1.1, 4.6], os: [3.9, .4, .75], catapulte: [6.4, .8, 6.4], canon: [6.4, .8, 6.4], disque: [6.6, .7, 6.6], souffle: [5.4, .7, 5.4], bloc: [2.7, .9, 2], gare: [7.6, 1, 5] };
 const GROS = { chantier: 2.5, egypte: 1.5, rome: 1.1, japon: 1.1, amerique: 1.35, informatique: .7, glace: 1.5, enfer: 1.8, espace: 1, paradis: 1.1 };
 // Les épreuves tournent d'une étape à l'autre.
-export const DEFIS = ['grillage', 'grues', 'geante', 'drone', 'pluie', 'navette', 'pendule', 'tremplins', 'tyro', 'paroi', 'boules'];
+export const DEFIS = ['laser', 'geante', 'os', 'souffle', 'surgit', 'anneaux', 'pluie', 'helice', 'drone', 'chicane', 'navette', 'vallons', 'pistons', 'tyro', 'boules', 'pendule', 'tremplins', 'grues', 'paroi', 'grillage'];
+// Une étape sur deux est une grande montée d'un coup.
+export const MONTEES = ['catapulte', 'voiture', 'canon', 'train', 'catapulte', 'voiture'];
 const ALT = /*ALT*/{}/*FIN*/; // graines de remplacement des étapes que les grimpeurs d'essai n'ont pas réussies
+const PISTES = /*PISTES*/[[8,4,3,0,1,0,1,0,0,2,1,0,2,3,1,0,0,0,0,0,0,0,0,1,3,5,6,6,6,5,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,3,2,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,1,0,2,1,0,1,3,3,1,0,0,0,0,0,0,0,0,1,2,2,1,0,0,3,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,4,4,3,1,0,0,0,1,0,0,0,0,0],[0,1,6,0,0,45,29,0,2,0,16,3,0,0,8,0,3,0,2,1,9,2,4,0,0,0,5,0,1,0,11,0,1,3,36,0,0,0,2,0,2,0,8,0,25,8,5,0,0,0,14,1,0,6,36,0,0,0,32,1,1,0,10,0,0,0,1,0,4,0,16,1,0,0,9,1,0,1,15,1,1,1,29,0,0,1,15,1,2,0,34,1,0,5,9,0,3,0,3,0,2,0,35,1,0,0,31,0,25,1,1,0,0,0,14,1,1,0,27,0]]/*FIN*/; // les tirages qui ont marché (outils/pistes.mjs) : la tour se construit d'un coup au lieu de chercher
 export function hasard(g) { let s = (g * 48271 + 11) % 2147483647 || 7; for (let i = 0; i < 4; i++) s = s * 16807 % 2147483647; return () => (s = s * 16807 % 2147483647) / 2147483647; }
+const RONDS = new Set(['round', 'roue', 'tremplin', 'catapulte', 'canon', 'disque', 'souffle']);
 const BOUGE = new Set(['mover', 'asc', 'tapis', 'roue']);
-export function build(alt = ALT) {
+export function build(alt = ALT, pistes = PISTES) {
   const cols = [], route = [], zones = [], etapes = [], voies = [], vols = []; let y = 0, vi = 0, ne = 0, cap = 0, av = null; // cap : direction de marche, av : plateforme précédente
   const plus = o => { const c = { m: mat(0), zone: 'chantier', vi: vi++, gl: 1, g: 1, yaw: 0, ...o }; cols.push(c); return c; };
   // Volume occupé par une plateforme : son bloc, plus la hauteur libre qu'il faut au-dessus pour sauter.
   const reserve = (c, dx, dz, bas, solide, haut, k) => vols.push({ x: c.x, z: c.z, ux: Math.cos(c.yaw), uz: -Math.sin(c.yaw), a: dx, b: dz, y0: bas, y1: solide, y2: haut, k, r: Math.hypot(dx, dz) });
   const RATES = { n: 0 };
-  const touche = (A, B, e) => { const x = B.x - A.x, z = B.z - A.z; if (x * x + z * z > (A.r + B.r + e) ** 2) return false; for (const [u, w] of [[A.ux, A.uz], [-A.uz, A.ux], [B.ux, B.uz], [-B.uz, B.ux]]) if (Math.abs(x * u + z * w) > e + A.a * Math.abs(A.ux * u + A.uz * w) + A.b * Math.abs(-A.uz * u + A.ux * w) + B.a * Math.abs(B.ux * u + B.uz * w) + B.b * Math.abs(-B.uz * u + B.ux * w)) return false; return true; };
-  const libre = n0 => { for (let i = n0; i < vols.length; i++) { const A = vols[i]; if (Math.hypot(A.x, A.z) > RAYON) return false; for (let j = Math.max(0, i - 160); j < i; j++) { const B = vols[j]; if (A.f && A.f === B.f && A.f[0] === 'd' || A.k - B.k < 2 && A.k >= B.k || A.f && A.f === B.f && Math.abs(A.k - B.k) < 2) continue; if ((A.y0 < B.y2 && A.y1 > B.y0 || B.y0 < A.y2 && B.y1 > A.y0) && touche(A, B, A.f && A.f === B.f ? .05 : .8)) { return false; } } } return true; };
+  const touche = (A, B, e) => { const x = B.x - A.x, z = B.z - A.z; const l = A.r + B.r + e; if (x * x + z * z > l * l) return false; for (const [u, w] of [[A.ux, A.uz], [-A.uz, A.ux], [B.ux, B.uz], [-B.uz, B.ux]]) if (Math.abs(x * u + z * w) > e + A.a * Math.abs(A.ux * u + A.uz * w) + A.b * Math.abs(-A.uz * u + A.ux * w) + B.a * Math.abs(B.ux * u + B.uz * w) + B.b * Math.abs(-B.uz * u + B.ux * w)) return false; return true; };
+  const libre = n0 => { for (let i = n0; i < vols.length; i++) { const A = vols[i]; if (!A.ext && Math.hypot(A.x, A.z) > RAYON) return false; for (let j = Math.max(0, i - 160); j < i; j++) { const B = vols[j]; if (A.f && A.f === B.f && A.f[0] === 'd' || A.k - B.k < 2 && A.k >= B.k || A.f && A.f === B.f && Math.abs(A.k - B.k) < 2) continue; if ((A.y0 < B.y2 && A.y1 > B.y0 || B.y0 < A.y2 && B.y1 > A.y0) && touche(A, B, A.f && A.f === B.f ? .05 : .8)) { return false; } } } return true; };
   const poser = (kind, Z, x, z, h, top, e, o = {}) => {
     let [w, hh, d] = D[kind]; if (kind === 'big') hh = GROS[Z.id]; w = o.w || w; hh = o.h || hh; d = o.d || d;
-    const yaw = -h, pitch = kind === 'ramp' || kind === 'pente' ? .3 : 0, rond = kind === 'round' || kind === 'roue' || kind === 'tremplin', m = mat(yaw, pitch), yy = pitch ? top + Math.sin(.3) * w / 2 : top;
+    const yaw = -h, pitch = kind === 'ramp' || kind === 'pente' ? .3 : 0, rond = RONDS.has(kind), m = mat(yaw, pitch), yy = pitch ? top + Math.sin(.3) * w / 2 : top;
     const c = { t: rond ? 'c' : 'b', x, y: yy - hh / 2, z, hx: w / 2, hy: hh / 2, hz: (rond ? w : d) / 2, r: w / 2, m, yaw, pitch, kind, zone: Z.id, w, h: hh, d, route: route.length, e, vi: vi++, gl: Z.glisse || 1, g: Z.grav || 1 };
     if (kind === 'mover') c.mv = { x: m[2] * 1.3, y: 0, z: m[8] * 1.3, T: 7, ph: ne };
     if (kind === 'asc') c.mv = { x: 0, y: .9, z: 0, T: 6, ph: ne };
     if (kind === 'tapis') { const s = ne % 3 ? -1.5 : 1.5; c.tx = m[0] * s; c.tz = m[6] * s; c.sens = s; }
     if (kind === 'roue') c.om = ne % 2 ? .8 : -.8;
     ne++; cols.push(c); const lat = kind === 'mover' ? 1.3 : kind === 'grue' ? 2.1 : 0, v = kind === 'asc' ? .9 : 0, mont = pitch ? Math.sin(.3) * w : 0;
-    reserve(c, w / 2, c.hz + lat, top - hh - v, top + mont + v, top + mont + v + 3.7 + (kind === 'tremplin' ? 2.6 : 0), route.length); return c;
+    reserve(c, w / 2, c.hz + lat, top - hh - v, top + mont + v, top + mont + v + 4.2 + (kind === 'tremplin' ? 3 : 0), route.length); return c;
   };
   // Un coin tourné de travers ne doit pas venir toucher la plateforme d'avant.
   const proche = (A, x, z, a, b, e) => touche({ x: A.x, z: A.z, ux: Math.cos(A.yaw), uz: -Math.sin(A.yaw), a: A.hx, b: A.hz, r: Math.hypot(A.hx, A.hz) }, { x, z, ux: Math.cos(cap), uz: Math.sin(cap), a, b, r: Math.hypot(a, b) }, e);
   // Pose la suite du chemin devant la plateforme précédente, dans la direction du cap.
   const put = (kind, Z, gap, dy, e, o = {}) => {
     const w = o.w || D[kind][0]; let x = 0, z = 0; const C = Math.cos(cap), S = Math.sin(cap); y += dy;
-    if (av) { const q = Math.abs(C * Math.cos(av.yaw) - S * Math.sin(av.yaw)), r = Math.abs(C * Math.sin(av.yaw) + S * Math.cos(av.yaw)), t = av.t === 'c' ? av.r : Math.min(q > 1e-6 ? av.hx / q : 1e9, r > 1e-6 ? av.hz / r : 1e9); let l = t + gap + w / 2; for (let k = 0; k < 9; k++) { x = av.x + C * l; z = av.z + S * l; if (!proche(av, x, z, w / 2, (kind === 'round' || kind === 'roue' || kind === 'tremplin' ? w : o.d || D[kind][2]) / 2, gap * .8)) break; l += .15; } } else { x = -7; z = -9; }
+    if (av) { const q = Math.abs(C * Math.cos(av.yaw) - S * Math.sin(av.yaw)), r = Math.abs(C * Math.sin(av.yaw) + S * Math.cos(av.yaw)), t = av.t === 'c' ? av.r : Math.min(q > 1e-6 ? av.hx / q : 1e9, r > 1e-6 ? av.hz / r : 1e9); let l = t + gap + w / 2; for (let k = 0; k < 9; k++) { x = av.x + C * l; z = av.z + S * l; if (!proche(av, x, z, w / 2, (RONDS.has(kind) ? w : o.d || D[kind][2]) / 2, gap * .8)) break; l += .15; } } else { x = -7; z = -9; }
     const c = poser(kind, Z, x, z, cap, y, e, o); route.push({ c, top: c.pitch ? y + Math.sin(.3) * w / 2 : y }); av = c; if (c.pitch) y += Math.sin(.3) * w; return c;
   };
   const photo = () => [cols.length, route.length, vols.length, y, vi, ne, cap, av, voies.length], revenir = p => { cols.length = p[0]; route.length = p[1]; vols.length = p[2];[, , , y, vi, ne, cap, av] = p; voies.length = p[8]; };
@@ -50,6 +57,30 @@ export function build(alt = ALT) {
   const port = (kind, Z, A, e) => { const [w, h, d] = D[kind], c = plus({ t: 'b', x: A.x, y: A.y + A.hy + 2.6 - h / 2, z: A.z, hx: w / 2, hy: h / 2, hz: d / 2, w, h, d, r: w / 2, m: A.m, yaw: A.yaw, kind, zone: Z.id, e, prise: 1, route: route.length }); route.push({ c, top: c.y + c.hy }); return c; };
   const vers = (c, B, V, haut) => { const tour = Math.atan2(Math.sin(B.yaw - c.yaw), Math.cos(B.yaw - c.yaw)); c.mv = { f: 'port', tour, x: B.x - c.x, y: B.y + B.hy + 2.9 - c.hy - c.y, z: B.z - c.z, V, haut1: haut, b: haut ? 0 : -.5, bas: -3, haut: 10 }; };
   const DEFI = {
+    // Un rayon, et le bélier qu'il déclenche. h : hauteur, bouge : le rayon monte et descend.
+    _laser(c, lx, cote, bouge, ph) { const P = (l, z) => [c.x + c.m[0] * l + c.m[2] * z, c.z + c.m[6] * l + c.m[8] * z], top = c.y + c.hy, a = P(lx, 0), z0 = cote * (c.hz + 1.35), b = P(lx, z0), D = -cote * (c.hz * 2 + .1);
+      plus({ t: 'b', x: a[0], y: top + (bouge ? 1.3 : .5), z: a[1], hx: .05, hy: .05, hz: c.hz + .35, m: c.m, yaw: c.yaw, kind: 'laser', laser: 1, fant: 1, e: c.e, zone: c.zone, mv: { x: 0, y: bouge ? .85 : 0, z: 0, T: 4.4, ph } });
+      plus({ t: 'b', x: b[0], y: top + .85, z: b[1], hx: 1, hy: .75, hz: .95, w: 2, h: 1.5, d: 1.9, m: c.m, yaw: c.yaw, kind: 'belier', belier: 1, e: c.e, zone: c.zone, cote, bx: c.m[2] * D, bz: c.m[8] * D }); (c.lasers ||= []).push([lx, bouge]); },
+    laser(Z, e) { const c = put('couloir', Z, 1.4, .9, e); c.defile = 1; [-2.9, .1, 3.1].forEach((l, j) => DEFI._laser(c, l, j % 2 ? 1 : -1, j > 0, j * 2.1 + e)); },
+    surgit(Z, e) { const c = put('couloir', Z, 1.4, .9, e); c.defile = 1; c.surgis = []; [-3, -.5, 2, 4.3].slice(0, 3).forEach((l, j) => { for (const s of [-1, 1]) { const b = plus({ t: 'b', x: c.x + c.m[0] * l + c.m[2] * s * 1.15, y: c.y + c.hy - 1.16, z: c.z + c.m[6] * l + c.m[8] * s * 1.15, hx: .7, hy: 1.1, hz: 1.12, w: 1.4, h: 2.2, d: 2.24, m: c.m, yaw: c.yaw, kind: 'surgi', e, zone: Z.id, mv: { f: 'nav', x: 0, y: 2.2, z: 0, A: 1.7, V: .3, ph: j * 1.1 + (s > 0 ? 2 : 0) } }); c.surgis.push([l, s * 1.15, b.mv]); } }); },
+    chicane(Z, e) { const c = put('couloir', Z, 1.4, .9, e, { w: 12, d: 5.6 }), s0 = e % 4 < 2 ? 1 : -1, L = (l, z) => [c.x + c.m[0] * l + c.m[2] * z, c.z + c.m[6] * l + c.m[8] * z], h = 3.3, P = c.hz * 2 - 1.8; c.defile = 1; c.jalons = [];
+      [-3.4, 0, 3.4].forEach((l, j) => { const s = j % 2 ? -s0 : s0, q = L(l, -s * .9); plus({ t: 'b', x: q[0], y: c.y + c.hy + h / 2, z: q[1], hx: .07, hy: h / 2, hz: P / 2, m: c.m, yaw: c.yaw, kind: 'grillage', cloison: 1, e, zone: Z.id }); c.jalons.push([l - .75, s * (c.hz - .85)], [l + .75, s * (c.hz - .85)]);
+        if (j < 2) { const w = L(l + 1.7, 0); plus({ t: 'b', x: w[0], y: c.y + c.hy + .85, z: w[1], hx: .3, hy: .8, hz: .9, w: .6, h: 1.6, d: 1.8, m: c.m, yaw: c.yaw, kind: 'surgi', e, zone: Z.id, mv: { x: c.m[2] * 1.7, y: 0, z: c.m[8] * 1.7, T: 5, ph: j * 2 + e } }); } });
+      DEFI._laser(c, 4.7, -s0, false, 0); },
+    // Treillis d'os : deux chemins qui se croisent, plus des barreaux droits. Tous se passent.
+    os(Z, e) { put('big', Z, 1.3, .9, e); const c0 = av, C = Math.cos(cap), S = Math.sin(cap), u0 = c0.hx + .9, dl = 3.1, A = 2.1, n = 4, y0 = y, k0 = route.length, P = (l, z) => [c0.x + C * l - S * z, c0.z + S * l + C * z], s0 = e % 4 < 2 ? 1 : -1; let fin;
+      for (let j = 0; j < n; j++) { const top = y0 + 1.5 * (j + 1), za = j % 2 ? A : 0, zb = j % 2 ? 0 : A, q = (j >> 1) % 2 ? -s0 : s0;
+        for (const s of [q, -q]) { const a = P(u0 + dl * j, za * s), b = P(u0 + dl * (j + 1), zb * s), h = Math.atan2(b[1] - a[1], b[0] - a[0]), c = poser('os', Z, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, h, top, e, { w: Math.hypot(b[0] - a[0], b[1] - a[1]) - .5 }); c.crane = [a, b]; c.route = k0 + j; vols.at(-1).k = c.route; if (s === q) { route.push({ c, top }); fin = c; } }
+        if (j % 2 === 0 && j < n - 1) { const m = P(u0 + dl * (j + 1), 0), c = poser('os', Z, m[0], m[1], cap, top + .75, e, { w: dl * 1.5 }); c.route = k0 + j; vols.at(-1).k = c.route; } }
+      y = y0 + 1.5 * n; const m = P(u0 + dl * n + .2 + 2.7, 0), c = poser('big', Z, m[0], m[1], cap, y += 1, e); route.push({ c, top: y }); av = c; },
+    vallons(Z, e) { [-1.1, -1.1, -.8, 1.7, 1.8, 1.9, 1.8].forEach((dy, j) => { const c = put(j % 3 === 2 ? 'round' : 'small', Z, 1.5, dy, e, { w: j % 3 === 2 ? 2.4 : 2 }); c.pilier = 1; cap += (j % 2 ? 1 : -1) * .3; }); },
+    anneaux(Z, e) { put('big', Z, 1.3, .8, e); const A = av, R0 = 4.3, C = Math.cos(cap), S = Math.sin(cap), D = A.hx + 1.35 + R0 + 1, cx = A.x + C * D, cz = A.z + S * D, sens = e % 4 < 2 ? 1 : -1;
+      const anneau = (top, om, n) => { const G = [], k = route.length; for (let j = 0; j < n; j++) { const a = j * 6.2832 / n, c = plus({ t: 'b', x: cx + Math.sin(a) * R0, y: top - .45, z: cz + Math.cos(a) * R0, hx: 1.35, hy: .45, hz: 1, w: 2.7, h: .9, d: 2, r: 1.35, m: mat(a), yaw: a, kind: 'bloc', zone: Z.id, e, gl: Z.glisse || 1, g: Z.grav || 1, route: k, ph: j, mv: { f: 'orbite', x: Math.sin(a) * R0, y: 0, z: Math.cos(a) * R0, R: R0, ph: a, om } }); G.push(c); } route.push({ c: G[0], top, groupe: G }); };
+      const y0 = y, k0 = route.length; anneau(y0 + 1.4, .34 * sens, 6); { const c = poser('round', Z, cx, cz, cap, y0 + 3, e, { w: 3, h: 1.6 }); route.push({ c, top: y0 + 3 }); c.moyeu = 1; } anneau(y0 + 4.7, -.4 * sens, 6); y = y0 + 4.7; const l = R0 + 1 + 1.35 + 2.7; y += 1.5; const c = poser('big', Z, cx + C * l, cz + S * l, cap, y, e); route.push({ c, top: y }); av = c;
+      reserve({ x: cx, z: cz, yaw: 0 }, R0 + 1, R0 + 1, y0, y0 + 8.4, y0 + 8.4, k0 + 1); },
+    helice(Z, e) { for (let j = 0; j < 2; j++) { const c = put('disque', Z, 1.4, 1.1, e); c.helice = plus({ t: 'b', x: c.x, y: c.y + c.hy + .55, z: c.z, hx: 3.15, hy: .17, hz: .17, m: mat(0), yaw: j * .8, kind: 'helice', e, zone: Z.id, mv: { f: 'tourne', x: 0, y: 0, z: 0, om: (j ? -1 : 1) * 1.15 } }).i0 = 1; c.bras = cols.length - 1; } },
+    pistons(Z, e) { const c = put('couloir', Z, 1.4, .9, e, { d: 3 }); c.defile = 1; c.pistons = []; [-2.8, 0, 2.8].forEach((l, j) => { const s = j % 2 ? 1 : -1, z = s * (c.hz + 1.45); const b = plus({ t: 'b', x: c.x + c.m[0] * l + c.m[2] * z, y: c.y + c.hy + 1, z: c.z + c.m[6] * l + c.m[8] * z, hx: .75, hy: .9, hz: 1.4, w: 1.5, h: 1.8, d: 2.8, m: c.m, yaw: c.yaw, kind: 'piston', cote: s, e, zone: Z.id, mv: { f: 'nav', x: -c.m[2] * s * 2.7, y: 0, z: -c.m[8] * s * 2.7, A: 1.5, V: .3, ph: j * 1.3, sec: 1 } }); c.pistons.push([l, b.mv]); }); },
+    souffle(Z, e) { const c = put('souffle', Z, 1.3, .6, e); c.souffle = 8.6; put('big', Z, 1.3, 7.4, e); },
     grillage(Z, e) { const c = put('long', Z, 1.4, .9, e), h = 3.5; c.cloture = 1; plus({ t: 'b', x: c.x, y: c.y + c.hy + h / 2, z: c.z, hx: .07, hy: h / 2, hz: 1.9, m: c.m, yaw: c.yaw, kind: 'grillage', grimpe: 1, e, zone: Z.id }); },
     paroi(Z, e) { put('big', Z, 1.4, .8, e); const h = 4.9, c = put('long', Z, 1.5, 5, e), b = bout(c, -1); plus({ t: 'b', x: b[0] - c.m[0] * .12, y: b[1] - h / 2, z: b[2] - c.m[6] * .12, hx: .07, hy: h / 2, hz: 1.8, m: c.m, yaw: c.yaw, kind: 'grillage', grimpe: 1, mur: 1, e, zone: Z.id }); },
     grues(Z, e) { for (let j = 0; j < 3; j++) { const c = put('grue', Z, 1.5, .8, e), s = j % 2 ? 1 : -1; c.mv = { x: c.m[2] * 2.1, y: 0, z: c.m[8] * 2.1, T: 8, ph: s * 1.571 + ne }; } },
@@ -57,7 +88,7 @@ export function build(alt = ALT) {
     drone(Z, e) { const A = put('long', Z, 1.3, .9, e), d = port('drone', Z, A, e), c = put('long', Z, .9, 6.5, e); vers(d, c, 5.5, 1); },
     tyro(Z, e) { const A = put('long', Z, 1.3, .9, e), d = port('tyro', Z, A, e), c = put('long', Z, 9, -1.6, e); vers(d, c, 5, 0); },
     navette(Z, e) { const c = put('navette', Z, 1.3, .5, e); c.monte = 1; c.mv = { f: 'port', tour: 0, x: 0, y: 7.6, z: 0, V: 6, haut1: 0, b: 0, bas: 0, haut: 7.6 }; put('long', Z, 1.3, 7.8, e); },
-    tremplins(Z, e) { for (let j = 0; j < 2; j++) { const c = put('tremplin', Z, 1.3, .4, e); c.tremp = 12.6 * Math.sqrt(Z.grav || 1); put('big', Z, 1.1, 2.9, e); } },
+    tremplins(Z, e) { for (let j = 0; j < 2; j++) { const c = put('tremplin', Z, 1.3, .4, e); c.tremp = 14 * Math.sqrt(Z.grav || 1); put('big', Z, 1.1, 3.5, e); } },
     geante(Z, e) { put('big', Z, 1.3, .8, e); const R1 = 2.6, L = 6, A = cols[cols.length - 1], g = put('geante', Z, .5, .4, e), B = put('long', Z, L + .5, .7, e), b = bout(B, -1), q = bout(A, 1), l = Math.hypot(b[0] - q[0], b[2] - q[2]), ux = (b[0] - q[0]) / l, uz = (b[2] - q[2]) / l;
       Object.assign(g, { t: 'c', r: R1, hy: 3.3, hx: R1, hz: 3.3, couche: 1, geante: 1, ux, uz, uy: 0, L: l - 2 * (R1 + .45), x: q[0] + ux * (R1 + .45), y: q[1] + .4 - R1, z: q[2] + uz * (R1 + .45), m: [ux, -uz, 0, 0, 0, 1, uz, ux, 0], yaw: Math.atan2(-uz, ux) }); },
     boules(Z, e) { const c = put('pente', Z, .9, .3, e), B = put('long', Z, .9, .7, e), dx = c.m[0], dy = c.m[3], dz = c.m[6], n = Math.cos(.3), r = .55;
@@ -67,48 +98,75 @@ export function build(alt = ALT) {
   };
   // Volumes que balaient les engins, à garder vides.
   const balaye = (c, dl, dz, b, h) => reserve(c, c.hx + dl, c.hz + dz, c.y + c.hy + b, c.y + c.hy + h, c.y + c.hy + h, c.route ?? route.length);
-  const espace = { grillage: L => balaye(L[0], 0, 0, 0, 7), paroi: L => reserve(L[1], L[1].hx + 1.4, 2, L[1].y - 5, L[1].y, L[1].y, L[1].route), navette: L => balaye(L[0], .2, .2, 0, 11), drone: L => { balaye(L[0], .2, .2, 0, 12); }, tyro: L => { const A = L[0], B = L.at(-1), c = { ...A, x: (A.x + B.x) / 2, z: (A.z + B.z) / 2, hx: Math.hypot(A.x - B.x, A.z - B.z) / 2, hz: 1.2 }; reserve(c, c.hx, 1.4, A.y + A.hy - 1, A.y + A.hy + 4.2, A.y + A.hy + 4.2, A.route + 1); }, pendule: L => { for (const c of L) if (c.pend) balaye(c, -3, 4.8, .2, 6.2); }, pluie: L => { for (const c of L) balaye(c, 0, 0, 0, 7); } };
+  const espace = { helice: L => { for (const c of L) balaye(c, .1, .1, 0, 4.4); }, laser: L => balaye(L[0], 0, 2.4, 0, 3), pistons: L => balaye(L[0], 0, 3, 0, 3), chicane: L => balaye(L[0], 0, 2.4, 0, 4.6), surgit: L => { balaye(L[0], 0, 0, -3.3, 5); }, souffle: L => balaye(L[0], 0, 0, 0, 12), grillage: L => balaye(L[0], 0, 0, 0, 7), paroi: L => reserve(L[1], L[1].hx + 1.4, 2, L[1].y - 5, L[1].y, L[1].y, L[1].route), navette: L => balaye(L[0], .2, .2, 0, 11), drone: L => { balaye(L[0], .2, .2, 0, 12); }, tyro: L => { const A = L[0], B = L.at(-1), c = { ...A, x: (A.x + B.x) / 2, z: (A.z + B.z) / 2, hx: Math.hypot(A.x - B.x, A.z - B.z) / 2, hz: 1.2 }; reserve(c, c.hx, 1.4, A.y + A.hy - 1, A.y + A.hy + 4.2, A.y + A.hy + 4.2, A.route + 1); }, pendule: L => { for (const c of L) if (c.pend) balaye(c, -3, 4.8, .2, 6.2); }, pluie: L => { for (const c of L) balaye(c, 0, 0, 0, 7); } };
   // Embranchement : le chemin tranquille fait le tour, le raccourci va tout droit, et parfois un troisième part de l'autre côté.
   const fourche = (Z, n, R) => {
-    const F = put('long', Z, 1.5, .9, n), a = route.length - 1, dist = 16, H = 6.1, M = 5, C = Math.cos(cap), S = Math.sin(cap), s = R() < .5 ? -1 : 1, id = 'f' + a, x0 = F.x + C * F.hx, z0 = F.z + S * F.hx, y0 = y;
+    const F = put('long', Z, 1.5, .9, n), a = route.length - 1, dist = 16, H = 8, M = 5, C = Math.cos(cap), S = Math.sin(cap), s = R() < .5 ? -1 : 1, id = 'f' + a, x0 = F.x + C * F.hx, z0 = F.z + S * F.hx, y0 = y;
     const marque = v0 => { for (let i = v0; i < vols.length; i++) vols[i].f = id; };
     const arc = (cote, voie) => { // M marches réparties le long d'un détour
-      const pt = t => [dist * t, cote * 8.6 * Math.sin(Math.PI * t) ** .5], T = [0]; for (let i = 1; i <= 80; i++) { const p = pt((i - 1) / 80), q = pt(i / 80); T.push(T[i - 1] + Math.hypot(q[0] - p[0], q[1] - p[1])); } const L = T[80], w = (L - (M + 1) * 1.45) / M, L2 = [];
+      const pt = t => [dist * t, cote * 8.6 * Math.sqrt(Math.max(0, Math.sin(Math.PI * t)))], T = [0]; for (let i = 1; i <= 80; i++) { const p = pt((i - 1) / 80), q = pt(i / 80); T.push(T[i - 1] + Math.hypot(q[0] - p[0], q[1] - p[1])); } const L = T[80], w = (L - (M + 1) * 1.45) / M, L2 = [];
       for (let j = 0; j < M; j++) { const g = 1.45 + j * (w + 1.45) + w / 2; let i = 1; while (T[i] < g) i++; const t = (i - (T[i] - g) / (T[i] - T[i - 1])) / 80, p = pt(t), q = pt(t + .01), h = cap + Math.atan2(q[1] - p[1], q[0] - p[0]), kind = ['big', 'beam', 'big', 'round', 'small'][(j + (voie ? 2 : 0) + n) % 5], c = poser(kind, Z, x0 + C * p[0] - S * p[1], z0 + S * p[0] + C * p[1], h, y0 + H * (j + 1) / (M + 1), n, { w: kind === 'round' ? 2.7 : w, h: kind === 'beam' ? .5 : 1.1, d: kind === 'beam' ? 1.3 : 2.2 }); if (voie) { c.route = a + 1 + j; c.voie = voie; vols.at(-1).k = c.route; L2.push({ c, top: c.y + c.hy }); } else route.push({ c, top: c.y + c.hy }); }
       return L2; };
     const v0 = vols.length; arc(s, null); cap = Math.atan2(S, C); const bx = 2.7 + dist; const b = poser('big', Z, x0 + C * bx, z0 + S * bx, cap, y0 + H, n, { h: Math.min(1.4, GROS[Z.id]) }); route.push({ c: b, top: y0 + H }); av = b; const ib = route.length - 1;
     const ajoute = (L, type) => { const id2 = L[0].c.voie; voies.push({ id: id2, a, b: ib, type, noeuds: L }); };
     // le raccourci
-    const type = ['paroi', 'pas', 'tremplins'][(n * 5 + (n / 3 | 0)) % 3], P = type === 'paroi' ? [['long', 5.6, 5, 2.4, 1.1], ['beam', 5.6, 5.55, 1, .5]] : type === 'pas' ? [1, 2, 3, 4].map(j => ['small', 1.7, H * j / 5, 1.3, .8]) : [['tremplin', 2.4, .3], ['big', 5, 3.1, 1.8, 1], ['tremplin', 2.4, 3.4]], W = P.reduce((q, p) => q + p[1], 0), g = (dist - W) / (P.length + 1), V = voies.length + 1, LR = []; let l = g;
-    P.forEach((p, j) => { const c = poser(p[0], Z, x0 + C * (l + p[1] / 2), z0 + S * (l + p[1] / 2), cap, y0 + p[2], n, { w: p[1], d: p[3], h: p[4] }); l += p[1] + g; c.route = a + 1 + j; c.voie = V; vols.at(-1).k = c.route; if (p[0] === 'tremplin') c.tremp = 12.6 * Math.sqrt(Z.grav || 1); LR.push({ c, top: y0 + p[2] }); });
-    if (type === 'paroi') { const c = LR[0].c, e = bout(c, -1), h = 4.9; plus({ t: 'b', x: e[0] - c.m[0] * .12, y: e[1] - h / 2, z: e[2] - c.m[6] * .12, hx: .07, hy: h / 2, hz: 1.2, m: c.m, yaw: c.yaw, kind: 'grillage', grimpe: 1, mur: 1, e: n, zone: Z.id }); }
+    const type = ['paroi', 'pas', 'tremplins'][(n * 5 + (n / 3 | 0)) % 3], P = type === 'paroi' ? [['long', 5.6, 5.3, 2.4, 1.1], ['beam', 5.6, 6.7, 1, .5]] : type === 'pas' ? [1, 2, 3, 4].map(j => ['small', 1.7, H * j / 5, 1.3, .8]) : [['tremplin', 2.4, .5], ['big', 5, 4, 1.8, 1], ['tremplin', 2.4, 4.5]], W = P.reduce((q, p) => q + p[1], 0), g = (dist - W) / (P.length + 1), V = voies.length + 1, LR = []; let l = g;
+    P.forEach((p, j) => { const c = poser(p[0], Z, x0 + C * (l + p[1] / 2), z0 + S * (l + p[1] / 2), cap, y0 + p[2], n, { w: p[1], d: p[3], h: p[4] }); l += p[1] + g; c.route = a + 1 + j; c.voie = V; vols.at(-1).k = c.route; if (p[0] === 'tremplin') c.tremp = 14 * Math.sqrt(Z.grav || 1); LR.push({ c, top: y0 + p[2] }); });
+    if (type === 'paroi') { const c = LR[0].c, e = bout(c, -1), h = 5.1; plus({ t: 'b', x: e[0] - c.m[0] * .12, y: e[1] - h / 2, z: e[2] - c.m[6] * .12, hx: .07, hy: h / 2, hz: 1.2, m: c.m, yaw: c.yaw, kind: 'grillage', grimpe: 1, mur: 1, e: n, zone: Z.id }); }
     ajoute(LR, 'raccourci'); marque(v0); const p = photo(); if (R() < .55) { const v1 = vols.length, L = arc(-s, voies.length + 1); marque(v1); cap = Math.atan2(S, C); if (libre(v1)) ajoute(L, 'detour'); else { const q = p; revenir(q); } } y = y0 + H; F.fourche = { s, H, dist, b: ib, trois: voies.at(-1).type === 'detour' };
   };
   const epreuve = (d, Z, n, r0) => { const v0 = vols.length; DEFI[d](Z, n); espace[d]?.(route.slice(r0).map(r => r.c)); for (let i = v0; i < vols.length; i++) vols[i].f = 'd' + n; };
-  const deps = [], sel = [], parZone = PAS / ETAPE; let recul = 0;
+  // Grande montée : trampoline géant ou canon vers un palier très haut, ou route en spirale autour de la tour.
+  const montee = (type, Z, n, haut, R) => {
+    const v0 = vols.length, marque = () => { for (let i = v0; i < vols.length; i++) vols[i].f = 'd' + n; }, g = Z.grav || 1;
+    if (type === 'catapulte' || type === 'canon') {
+      const c = put(type, Z, 1.2, .5, n), D = 10.2 + R() * 2.5, C = Math.cos(cap), S = Math.sin(cap), y0 = y, k = route.length; const A = poser('pad', Z, c.x + C * D, c.z + S * D, cap, haut, n); A.arrivee = 1; route.push({ c: A, top: haut }); av = A; y = haut;
+      const H = haut - y0, G = 20 * g, v = Math.sqrt(2 * G * (H + 1.6)), T = (v + Math.sqrt(v * v - 2 * G * H)) / G; c.lance = { arr: { x: A.x, y: A.y, z: A.z, hy: A.hy, w: A.w, m: A.m }, att: type === 'canon' ? 1.5 : .7 };
+      for (let q = 0; q < 14; q++) { const t = T * (q + .5) / 14, yy = y0 + v * t - G * t * t / 2; reserve({ x: c.x + C * D * t / T, z: c.z + S * D * t / T, yaw: -cap }, 2.4, 3, yy - 1.5, yy + 3, yy + 3, k); } marque(); return; }
+    cap = Math.atan2(av.z, av.x) + (R() - .5) * 1.2; const A = put('gare', Z, 1.5, .7, n), sg = R() < .5 ? 1 : -1, C = Math.cos(cap), S = Math.sin(cap), a = [A.x + C * (A.hx + .1), A.z + S * (A.hx + .1)], ta = Math.atan2(a[1], a[0]), y0 = y, R1 = 24.5, tour = 4.9 + R() * 1.1, tb = ta + sg * tour, rb = 9 + R() * 4, k = route.length;
+    // arrivée : un palier dans l'alignement de la route, tourné vers l'intérieur
+    const hb = tb + 3.1416 - sg * .55, B = poser('pad', Z, Math.cos(tb) * rb, Math.sin(tb) * rb, hb, haut, n), b = [B.x - Math.cos(hb) * (B.hx + 1), B.z - Math.sin(hb) * (B.hx + 1)]; B.arrivee = 1; const vb = vols.pop();
+    const X = [], ZZ = [], her = (p, u, q, w, m) => { for (let j = 0; j < m; j++) { const t = j / m, t2 = t * t, t3 = t2 * t, f = [2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, -2 * t3 + 3 * t2, t3 - t2]; X.push(f[0] * p[0] + f[1] * u[0] + f[2] * q[0] + f[3] * w[0]); ZZ.push(f[0] * p[1] + f[1] * u[1] + f[2] * q[1] + f[3] * w[1]); } };
+    const cer = (t, l) => [[Math.cos(t) * R1, Math.sin(t) * R1], [-Math.sin(t) * sg * l, Math.cos(t) * sg * l]], t1 = ta + sg * .85, t2 = tb - sg * .75, [q1, w1] = cer(t1, 22), [q2, w2] = cer(t2, 22); her(a, [C * 20, S * 20], q1, w1, 40); for (let j = 0; j < 160; j++) { const t = t1 + (t2 - t1) * j / 160; X.push(Math.cos(t) * R1); ZZ.push(Math.sin(t) * R1); } her(q2, w2, b, [Math.cos(hb) * 20, Math.sin(hb) * 20], 40); X.push(b[0]); ZZ.push(b[1]);
+    const P = { X: [], Y: [], Z: [] }; let long = 0; const cum = [0]; for (let j = 1; j < X.length; j++) cum.push(long += Math.hypot(X[j] - X[j - 1], ZZ[j] - ZZ[j - 1])); const N = Math.floor(long); let j = 1; for (let s = 0; s <= N; s++) { const d = s * long / N; while (j < X.length - 1 && cum[j] < d) j++; const f = (d - cum[j - 1]) / (cum[j] - cum[j - 1] || 1); P.X.push(X[j - 1] + (X[j] - X[j - 1]) * f); P.Z.push(ZZ[j - 1] + (ZZ[j] - ZZ[j - 1]) * f); }
+    const train = type === 'train', sm = t => t * t * (3 - 2 * t), HY = haut - y0, e0 = 12 / N; for (let s = 0; s <= N; s++) { const t = s / N, u = Math.max(0, Math.min(1, (t - e0) / (1 - 2 * e0))), l = u * .72 + sm(u) * .28; P.Y.push(y0 + HY * l + (train ? 2.4 : 1.1) * Math.sin(u * 3.1416) * Math.sin(u * 6.283 * (train ? 4 : 3))); }
+    const hw = LARGE[type], obst = [], nu = [], T = train ? ['bloc', 'demi', 'barre', 'demi', 'bloc', 'barre'] : ['bloc', 'saut', 'eol', 'nu', 'saut', 'eol', 'bloc'], i0 = Math.floor(R() * T.length); let s = train ? 27 : 24, m = 0;
+    while (s < N - 24) { const o = T[(i0 + m++) % T.length], c = R() < .5 ? -1 : 1;
+      if (o === 'bloc') { if (train) { obst.push({ t: 'bloc', s, u: c * .95, r: .7, x: 0 }); s += 15; } else { obst.push({ t: 'bloc', s, u: c * 1.5, r: .9 }, { t: 'bloc', s: s + 11, u: -c * 1.4, r: .9 }); s += 24; } }
+      else if (o === 'demi') { obst.push({ t: 'trou', s, l: 6, u0: c > 0 ? .1 : -9, u1: c > 0 ? 9 : -.1 }); s += 18; }
+      else if (o === 'barre') { obst.push({ t: 'barre', s }); s += 15; }
+      else if (o === 'saut') { const w = R() < .4 ? 6 : 3; obst.push({ t: 'rampe', s, l: 3.2, k: .36, u: w > 5 ? 0 : c * 1.2, d: w }, { t: 'trou', s: s + 3.2, l: 5, u0: -9, u1: 9 }); s += 25; }
+      else if (o === 'eol') { obst.push({ t: 'eol', s, c, om: .95 * c, ph: R() * 6 }); s += 20; }
+      else { nu.push([s - 3, s + 12]); obst.push({ t: 'bloc', s: s + 5, u: c * 1.2, r: .9 }); s += 21; } }
+    const v = plus({ t: 'b', x: P.X[3], y: P.Y[3], z: P.Z[3], hx: 1.6, hy: .8, hz: 1, w: 3.2, h: 1.6, d: 2, r: 1.6, m: mat(0), yaw: 0, kind: type, fant: 1, e: n, zone: Z.id, g, route: k, course: { P, L: N, obst, nu, pentes: .36, arr: { x: B.x, y: B.y, z: B.z, hy: B.hy, w: B.w, d: B.d, m: B.m } } }); route.push({ c: v, top: y0 });
+    B.route = k + 1; vb.k = k + 1; vols.push(vb); route.push({ c: B, top: haut }); av = B; y = haut; cap = hb;
+    for (let s = 4; s < N; s += 4) { const x = P.X[s], z = P.Z[s]; vols.push({ x, z, ux: 1, uz: 0, a: hw * .8, b: hw * .8, y0: P.Y[s] - 1, y1: P.Y[s] + .2, y2: P.Y[s] + 3.4, k, r: hw * 1.13, ext: 1 }); } marque(); A.gare = 1;
+  };
+  const deps = [], sel = pistes ? pistes[0].slice() : [], pris = [], rate = [], parZone = PAS / ETAPE; let recul = 0;
   { for (let n = 0; n < parZone * ZONES.length; n++) {
-      const t = Math.floor(n / parZone), Z = ZONES[t], dur = t / 9, dep = photo(); deps[n] = dep; const prov = n % 3 === 1; let E, ok = false;
-      for (let essai = 0; essai < 150 && !ok; essai++) { revenir(dep); ok = true; if (essai) RATES.n++;
+      const t = Math.floor(n / parZone), Z = ZONES[t], dur = t / 9, dep = photo(); deps[n] = dep; const prov = n % 4 === 2, grande = n % 2 ? MONTEES[((n >> 1) + t * 2) % 6] : null, nd = (n >> 1) + (((n >> 1) + 1) >> 1), LD = grande ? [] : prov ? [DEFIS[nd % 20]] : [DEFIS[nd % 20], DEFIS[(nd + 1) % 20]]; let E, ok = false;
+      for (let essai = pistes?.[1][n] || 0; essai < 60 && !ok; essai++) { revenir(dep); ok = true; pris[n] = essai; if (essai) RATES.n++, RATES.e = RATES.e || {}, RATES.e[n] = (RATES.e[n] || 0) + 1;
         const R = hasard(1000 + n * 37 + (alt[n] || 0) * 7919 + essai * 100003 + (sel[n] || 0) * 1299709), pt = () => { const q = R() * 6.283, r = (.45 + .55 * R()) * (RAYON - 3); return [Math.cos(q) * r, Math.sin(q) * r]; };
         // Le chemin vise un point du terrain, tout droit, puis un autre à l'opposé : on traverse le milieu, on part à gauche ou à droite.
         let but2 = pt(); const vise = () => { for (let q = 0; q < 20 && Math.hypot(but2[0] - av.x, but2[1] - av.z) < 7; q++) { for (let k = 0; k < 9; k++) { const b = pt(); if (k === 0 || Math.hypot(b[0] - av.x, b[1] - av.z) > Math.hypot(but2[0] - av.x, but2[1] - av.z)) but2 = b; if (Math.hypot(but2[0] - av.x, but2[1] - av.z) > 15) break; } } return Math.atan2(but2[1] - av.z, but2[0] - av.x); };
-        let pad; ne = 0; if (av) { if (!tourner(vise(), 1.2, () => { pad = put('pad', Z, 1.5, n * ETAPE - y, n); })) { ok = false; RATES.pad = (RATES.pad || 0) + 1; continue; } } else { cap = .9; pad = put('pad', Z, 0, 0, n); }
-        let der = 'pad', fait = false, fk = !prov; const quand = 2 + Math.floor(R() * 3), defi = DEFIS[(n * 7 + Math.floor(n / 11) * 3) % 11], but = (n + 1) * ETAPE - 1.3; E = { base: y, route: route.length - 1, pad, zone: t, n, defi }; ne = 0;
+        let pad; ne = 0; if (av?.arrivee) pad = av; else if (av) { if (!tourner(vise(), 1.2, () => { pad = put('pad', Z, 1.5, n * ETAPE - y, n); })) { ok = false; RATES.pad = (RATES.pad || 0) + 1; continue; } } else { cap = .9; pad = put('pad', Z, 0, 0, n); }
+        let der = 'pad', fait = !LD.length, fk = !prov, id = 0; let quand = 1 + Math.floor(R() * 2); const defi = grande || LD.join('+'), but = (n + 1) * ETAPE - 1.3; E = { base: y, route: route.length - 1, pad, zone: t, n, defi }; ne = 0;
         const large = () => av.kind === 'long' ? .45 : der === 'big' || der === 'pad' || der === 'small' || der === 'round' ? 1.6 : .45;
-        while (y < but) {
-          if (!fait && ne >= quand && (der === 'big' || ne > quand + 4)) { const i0 = cols.length, r0 = route.length; if (tourner(vise(), 1.6, () => { epreuve(defi, Z, n, r0); }) || tourner(cap + 3.1, 2.4, () => { epreuve(defi, Z, n, r0); })) { fait = true; E.r0 = r0; E.r1 = route.length - 1; der = 'big'; continue; } }
+        if (grande) { if (!tourner(vise(), 1.2, () => montee(grande, Z, n, (n + 1) * ETAPE, R))) { ok = false; RATES[grande] = (RATES[grande] || 0) + 1; } }
+        while (y < but && ok) {
+          if (!fait && ne >= quand && (der === 'big' || ne > quand + 4)) { const i0 = cols.length, r0 = route.length; if (tourner(vise(), 1.6, () => { epreuve(LD[id], Z, n, r0); }) || tourner(cap + 3.1, 2.4, () => { epreuve(LD[id], Z, n, r0); })) { fait = ++id >= LD.length; quand = ne + 1; E.r0 ??= r0; E.r1 = route.length - 1; der = 'big'; continue; } }
           if (fait && !fk && der === 'big' && av.kind !== 'long' && y < but - 9) { if (tourner(Math.atan2(-av.z, -av.x), 2.6, () => fourche(Z, n, R))) { fk = true; der = 'big'; continue; } }
           const w = { big: 3, small: 3, beam: 2, round: 2.2, mur: 1.5, ramp: .8, mover: 1.1 }; if (Z.plus) w[Z.plus] = 1.8;
           if (BOUGE.has(der)) for (const k in w) if (k !== 'big' && k !== 'small') w[k] = 0;
           if (der !== 'big' && der !== 'pad') w.mur = 0; if (der === 'pad') w.mover = w.ramp = 0; if (Z.grav) w.beam = 0; w[der] = der === 'big' ? 1 : (w[der] || 0) * .35; if (der === 'ramp' || y > but - 2.4) w.ramp = 0;
           let s = 0; for (const k in w) s += w[k]; let r = R() * s, k = 'big'; for (const q in w) if ((r -= w[q]) <= 0 && w[q]) { k = q; break; }
           const lim = but + 1.2 - y, gap = k === 'ramp' ? .8 : k === 'mur' ? 1.25 : BOUGE.has(k) && k !== 'tapis' ? 1.75 : BOUGE.has(der) ? 1.7 : 1.1 + R() * .45 + dur * .3;
-          let dy = k === 'mur' ? 2.8 + R() * .3 : k === 'ramp' ? .3 : BOUGE.has(k) ? .7 : k === 'beam' ? .6 + R() * .4 : .85 + R() * .5 + dur * .1; if (dy > lim) dy = Math.max(.5, lim);
+          let dy = k === 'mur' ? 3.3 + R() * .3 : k === 'ramp' ? .4 : BOUGE.has(k) ? 1.1 : k === 'beam' ? 1.2 + R() * .4 : 1.45 + R() * .45 + dur * .1; if (dy > lim) dy = Math.max(.5, lim); if (y + dy > but + .9) dy = Math.max(.4, but - y + .4);
           if (!tourner(vise(), large(), () => put(k === 'mur' ? 'big' : k, Z, gap, dy, n))) { but2 = pt(); if (!tourner(vise(), av.kind === 'long' ? .6 : 1.6, () => put('small', Z, 1.4, Math.min(.9, lim), n))) { ok = false; RATES.coin = (RATES.coin || 0) + 1; break; } k = 'small'; } der = k === 'mur' ? 'big' : k;
         }
-        if (ok && !fait) { ok = false; RATES['defi ' + defi] = (RATES['defi ' + defi] || 0) + 1; } if (ok && !fk) { ok = false; RATES.fourche = (RATES.fourche || 0) + 1; }
+        if (ok && !fait) { ok = false; RATES['defi ' + LD[id]] = (RATES['defi ' + LD[id]] || 0) + 1; } if (ok && !fk) { ok = false; RATES.fourche = (RATES.fourche || 0) + 1; }
       }
-      if (!ok && n && recul++ < 60) { sel[n - 1] = (sel[n - 1] || 0) + 1; revenir(deps[n - 1]); etapes.length = n - 1; n -= 2; continue; } // cul-de-sac : on refait l'étape d'avant autrement
+      if (!ok && n && recul++ < 400) { rate[n] = (rate[n] || 0) + 1; const v = Math.max(0, n - 1 - (rate[n] >> 1) % 4); sel[v] = (sel[v] || 0) + 1; revenir(deps[v]); etapes.length = v; n = v - 1; continue; } // cul-de-sac : on refait l'étape d'avant autrement
       if (!ok) RATES.perdu = (RATES.perdu || []).concat(n); etapes.push(E);
     }
   }
@@ -120,10 +178,10 @@ export function build(alt = ALT) {
   etapes.forEach((E, i) => { E.top = etapes[i + 1]?.base ?? haut; const h = E.top - E.base - 2.5, R = hasard(500 + i), bas = E.base - 1, L = vols.filter(v => v.y2 > bas - 2 && v.y0 < bas + h + 3); let bon = null; for (let q = 0; q < 90 && !bon; q++) { const r = 2 + q * .27, g = R() * 6.283, v = { x: Math.cos(g) * r, z: Math.sin(g) * r, ux: 1, uz: 0, a: 4.2, b: 4.2, r: 5.9 }; if (!L.some(o => touche(v, o, .9))) bon = v; }
     bon ||= { x: 28, z: 0 }; const c = { t: 'c', x: bon.x, y: bas + h / 2, z: bon.z, r: 3.6, hy: h / 2, hx: 3.6, hz: 3.6, m: mat(0), yaw: 0, kind: 'coeur', zone: ZONES[E.zone].id, h, e: i, vi: vi++ }; cols.push(c); coeurs.push(c); });
   const battes = []; for (let i = 0; i < 14; i++) { const n = [1, 7, 15, 24, 31, 40, 52, 60, 69, 80, 88, 97, 106, 115][i], c = etapes[n].pad, s = i % 2 ? 1 : -1; battes.push({ i, e: n, x: c.x + c.m[2] * 1.9 + c.m[0] * s * 2.4, y: c.y + c.hy, z: c.z + c.m[8] * 1.9 + c.m[6] * s * 2.4, yaw: i }); } // rares : une tous les 200 m environ
-  return { cols, route, zones, etapes, coeurs, battes, haut, voies, essais: RATES, chemins: voies.map(v => route.map((r, i) => i <= v.a || i >= v.b ? r : v.noeuds[i - v.a - 1] || route[v.b])) };
+  return { cols, route, zones, etapes, coeurs, battes, haut, voies, essais: RATES, pistes: [Array.from(pris, (_, i) => sel[i] || 0), pris], chemins: voies.map(v => route.map((r, i) => i <= v.a || i >= v.b ? r : v.noeuds[i - v.a - 1] || route[v.b])) };
 }
 // Reprendre là où on en était : la dernière plateforme large et fixe à la hauteur atteinte ou juste en dessous.
-export function reprise(level, k) { const R = level.route; k = Math.max(0, Math.min(R.length - 1, k | 0)); while (k > 0 && !(['pad', 'big', 'long'].includes(R[k].c.kind) && !R[k].c.pend && !R[k].c.cloture)) k--; return k; }
+export function reprise(level, k) { const R = level.route; k = Math.max(0, Math.min(R.length - 1, k | 0)); while (k > 0 && !(['pad', 'big', 'long', 'gare'].includes(R[k].c.kind) && !R[k].c.pend && !R[k].c.cloture)) k--; return k; }
 export function poserSur(level, k) { const r = level.route[k], c = r.c, m = c.m; return (i, n) => { const s = (i - (n - 1) / 2) * Math.min(.95, (c.w - .8) / n); return [c.x - m[0] * s, r.top + .02, c.z - m[6] * s, Math.atan2(m[0], m[6])]; }; }
 export function spawnAt(level, ei) {
   const E = level.etapes[ei], c = E.pad;

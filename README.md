@@ -1,6 +1,6 @@
 # Cordée
 
-Jeu d'escalade en 3D dans le navigateur : 2 à 8 grimpeurs enchaînés montent une tour de papier de 3000 m, à travers dix thèmes. Pas de point de reprise, on peut retomber jusqu'en bas.
+Jeu d'escalade en 3D dans le navigateur : 2 à 8 grimpeurs enchaînés montent une tour de papier de 3000 m, à travers dix thèmes. Lasers, blocs qui tournent, treillis d'os, soufflerie, canon, trampolines géants, et des trajets en voiture ou en train. Pas de point de reprise : après une longue chute, un parachute ramène vers une plateforme plus bas.
 
 ## Le mettre sur le Hub
 
@@ -23,8 +23,10 @@ Pour l'essayer dans le Hub sans Docker, depuis le dossier du Hub : `npm run essa
 ## Comment c'est rangé
 
 - `maquette/` : la page du jeu. `sim.js` (physique) et `level.js` (tour) servent aussi au serveur.
+- `maquette/engins.js` : voiture, train, canon, lasers. `maquette/dessins.js` : leur apparence.
+- `outils/pistes.mjs` : à relancer après un changement dans `level.js`, sinon la tour met plusieurs secondes à se construire.
 - `serveur/` : les parties en ligne. Le serveur décide de tout, les joueurs n'envoient que leurs touches.
-- `test/` : les contrôles du serveur.
+- `test/` : les contrôles du serveur et des épreuves.
 
 Si quelqu'un perd la connexion, sa place l'attend 20 secondes. Après, il revient à côté des autres. Une cordée que tout le monde a quittée garde sa hauteur 6 heures.
 

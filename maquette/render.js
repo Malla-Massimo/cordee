@@ -2,6 +2,7 @@ import * as THREE from './lib/three.module.min.js';
 import { closest, K } from './sim.js';
 import { ZONES, RAYON, hasard } from './level.js';
 import { Sondes, G, papier } from './lumiere.js';
+import { GRANDS, socle, trappes, eoliennes, voiture, loco, chariot, vapeur, parachute, conduire } from './dessins.js';
 import { N8AOPass } from './lib/n8ao.js';
 
 export const JOUEURS = [['Nora', '#f2482f'], ['Milo', '#ffc21f'], ['Inès', '#1fa3e0'], ['Tom', '#3bb54a'], ['Zoé', '#ff7fb2'], ['Sacha', '#8b5cd6'], ['Léo', '#ff8a1f'], ['Ava', '#f3f1ea']];
@@ -277,7 +278,7 @@ export class Vue {
     this.n8.beautyRenderTarget = { setSize() { }, dispose() { } }; this.n8.setSize(W, H); this.n8.beautyRenderTarget = this.rt; this.mf.uniforms.px.value.set(1 / W * Math.max(1, d), 1 / H * Math.max(1, d)); }
   vider(g) { g.traverse(o => { if (o.geometry && !o.isSprite) o.geometry.dispose(); }); g.clear(); }
   construire(style, level) {
-    this.style = style; this.level = level; const st = this.st = STYLES[style]; this.mats = matieres(style); this.vider(this.world); this.vider(this.arene); this.mobiles = [];
+    this.style = style; this.level = level; const st = this.st = STYLES[style]; this.mats = matieres(style); this.vider(this.world); this.vider(this.arene); this.mobiles = []; this.chemin = null;
     let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647; this.tr = new Map(); this.enCours = null;
     const n = 900, city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: st.teinte('#b9b4ab') }), n), o = this.tmp; // ville au sol
     for (let i = 0; i < n; i++) { const a = rnd() * 6.283, r = 72 + Math.sqrt(rnd()) * 210, h = 4 + rnd() ** 4 * 40 * (r < 110 ? .45 : 1); o.position.set(Math.cos(a) * r, -1.2 + h / 2, Math.sin(a) * r); o.rotation.set(0, (rnd() * 4 | 0) * .4, 0); o.scale.set(3 + rnd() * 6, h, 3 + rnd() * 6); o.updateMatrix(); city.setMatrixAt(i, o.matrix); }
@@ -290,10 +291,11 @@ export class Vue {
   // Fabrique le décor d'une étape (25 m), par petits morceaux pour ne pas bloquer l'image. Les sommets sont relatifs au bas de l'étape.
   *fabriquer(e) {
     const level = this.level, E = level.etapes[e], Z = ZONES[E.zone], S = SKIN[Z.id], st = this.st, k = new Kit(st), pap = this.style === 'papier', y0 = E.base, H = E.top - E.base, rnd = hasard(77 + e), G0 = new THREE.Group(), mob = []; G0.position.y = y0;
-    const cols = level.route.slice(E.route, level.etapes[e + 1]?.route ?? level.route.length).map(r => r.c); for (const c of level.cols) if (c.e === e && c.route == null) cols.push(c); // dont le cœur de la tour
+    const cols = level.route.slice(E.route, level.etapes[e + 1]?.route ?? level.route.length).map(r => r.c); this.chemin ||= new Set(level.route.map(r => r.c)); for (const c of level.cols) if (c.e === e && !this.chemin.has(c)) cols.push(c); // dont le cœur de la tour
     for (const c of cols) {
       const x = c.x0 ?? c.x, y = (c.y0 ?? c.y) - y0, z = c.z0 ?? c.z, i = c.vi, K2 = () => new Kit(st), part = q => { const g = q.out(this.mats); G0.add(g); return g; };
       if (c.kind === 'coeur') { k.at(x, y, z); S.coeur(k, c.h); if (Z.id === 'glace' || Z.id === 'espace') k.at(x, y, z); yield; continue; }
+      if (GRANDS[c.kind]) { yield* this.grand(c, k, G0, mob, y0); continue; }
       if (OBST[c.kind]) { const g = new THREE.Group(), q = K2(); OBST[c.kind](q, c); g.add(q.out(this.mats)); OBST.fixe(k, c, y0);
         if (c.kind === 'grue') { const q = K2(); for (const s of [-1, 1]) for (const t of [-1, 1]) cable(q, [s * (c.w / 2 - .15), c.h / 2, t * (c.d / 2 - .15)], [0, 4, 0], .045, '#26272d', 'metal'); cable(q, [0, 4, 0], [0, 6, 0], .06, '#26272d', 'metal'); q.at(0, 6, 0); q.box(.8, .35, 1, '#4b4d50', 'metal', 0, 0, 0); g.add(q.out(this.mats)); }
         if (c.kind === 'drone') { g.userData.helices = []; for (const s of [-1, 1]) for (const t of [-1, 1]) { const q = K2(); q.box(1.7, .025, .16, '#26272d', 'mat', 0, 0, 0, 0, 0, 0, 0); q.box(.16, .026, 1.7, '#fffaf0', 'mat', 0, 0, 0, 0, 0, 0, 0); const h = q.out(this.mats); h.position.set(s * c.w * .44, c.h / 2 + .34, t * c.d * .52); g.add(h); g.userData.helices.push(h); } }
@@ -302,21 +304,45 @@ export class Vue {
       if (c.kind === 'mover' || c.kind === 'asc') { const q = K2(); S.beam(q, c.w, c.h, c.d, i); for (const s of [-1, 1]) q.sph(.16, c.kind === 'asc' ? '#ffd34d' : '#7dffb0', 'glow', s * c.w / 2, 0, 0); const g = part(q); g.rotation.y = c.yaw; mob.push([g, c, y0]); yield; continue; }
       if (c.kind === 'roue') { const q = K2(); S.round(q, c.r, c.h, i); for (let j = 0; j < 6; j++) { const a = j * 1.047, s = Math.sign(c.om); q.box(.62, .03, .13, '#ffd34d', 'glow', Math.cos(a) * c.r * .74, c.h / 2 + .005, Math.sin(a) * c.r * .74, 0, -a + 1.571 + s * .45, 0, 0); } const g = part(q); g.position.set(x, y, z); mob.push([g, c]); yield; continue; }
       if (c.kind === 'tapis') { k.at(x, y, z, c.yaw); k.box(c.w, c.h * .8, c.d * .86, '#26272d', 'plast'); k.box(c.w - .1, .04, c.d * .84, '#34363f', 'plast', 0, c.h / 2 - .02, 0, 0, 0, 0, 0); for (const s of [-1, 1]) { k.box(c.w, c.h, .16, '#f0a81c', 'metal', 0, 0, s * (c.d / 2 - .08)); k.cyl(c.h / 2, c.h / 2, c.d * .84, '#8d9098', 'metal', s * (c.w / 2 - c.h / 2), 0, 0, 1.571); } const q = K2(); chevrons(q, c); const g = part(q); g.rotation.y = c.yaw; mob.push([g, c, y0, y + c.h / 2 + .005]); yield; continue; }
-      k.at(x, y, z, c.yaw, c.pitch); if (c.kind === 'round') S.round(k, c.r, c.h, i); else S[c.kind === 'ramp' || c.kind === 'pente' ? 'beam' : c.kind === 'long' ? 'big' : c.kind](k, c.w, c.h, c.d, i);
+      k.at(x, y, z, c.yaw, c.pitch); if (c.kind === 'round') S.round(k, c.r, c.h, i); else S[c.kind === 'ramp' || c.kind === 'pente' ? 'beam' : c.kind === 'long' || c.kind === 'couloir' ? 'big' : c.kind === 'gare' ? 'pad' : c.kind](k, c.w, c.h, c.d, i); trappes(k, c, y0); if (c.pilier || c.moyeu) { k.at(x, y - c.h / 2, z); k.cyl(c.r * .5, c.r * .3, 3.2, '#8d8a83', 'pierre', 0, -1.6, 0); if (c.moyeu) { k.cyl(.3, .3, 9, '#4b4d50', 'metal', 0, -1, 0); for (const q of [-1.8, 2.9]) for (let j = 0; j < 6; j++) k.box(4.2, .08, .08, '#ffc21f', 'metal', 0, 0, 0, 0, 0, 0, 0); } }
       if (pap) objets(k, c, i, x, y, z);
       if (c.fin) { k.at(x, y, z, c.yaw); k.cyl(.05, .05, 3, '#e8e6df', 'metal', 3.2, c.h / 2 + 1.5, -c.d / 2 + .5, 0, 0, 0, 8); k.box(1.1, .6, .05, '#f2c14a', 'or', 3.78, c.h / 2 + 2.6, -c.d / 2 + .5, 0, 0, 0, 0); }
       yield;
     }
     for (const b of level.battes) if (b.e === e) { const q = new Kit(st); q.at(0, .1, 0, b.yaw, 1.45); batte(q); const g = q.out(this.mats); g.position.set(b.x, b.y - y0, b.z); G0.add(g); mob.push([g, { kind: 'batte', b }]); }
-    for (let j = 0; j < 13; j++) { const a = rnd() * 6.283, r = 26 + rnd() * 24; k.at(Math.cos(a) * r, rnd() * H, Math.sin(a) * r, rnd() * 6, rnd() * .9 - .45, rnd() * .9 - .45, .5 + rnd() * .9); const t = rnd(); if (t < .4) S.small(k, 2.1, 1.3, 2.1, j); else if (t < .6) S.round(k, 1.1, 1.5, j); else if (t < .75) S.big(k, 5.4, 1.4, 3, j); else k.roc(.9, '#8b8078', 'pierre', 0, 0, 0, .8, j); if (j % 3 === 0) yield; }
+    const loin = level.cols.some(c => c.course && Math.abs(c.e - e) < 2) ? 9 : 0; // laisser la place à la route
+    for (let j = 0; j < 13; j++) { const a = rnd() * 6.283, r = 26 + loin + rnd() * 24; k.at(Math.cos(a) * r, rnd() * H, Math.sin(a) * r, rnd() * 6, rnd() * .9 - .45, rnd() * .9 - .45, .5 + rnd() * .9); const t = rnd(); if (t < .4) S.small(k, 2.1, 1.3, 2.1, j); else if (t < .6) S.round(k, 1.1, 1.5, j); else if (t < .75) S.big(k, 5.4, 1.4, 3, j); else k.roc(.9, '#8b8078', 'pierre', 0, 0, 0, .8, j); if (j % 3 === 0) yield; }
     for (let j = 0; j < 3; j++) { const a = e * 1.1 + j * 2.094 + rnd(), r = 40 + rnd() * 22; k.at(Math.cos(a) * r, (j + .5) * H / 3 + 2, Math.sin(a) * r, rnd() * 6, 0, 0, 1 + rnd() * .5); S.loin(k); yield; }
     if (pap) {
-      for (let j = 0; j < 8; j++) { const a = j * .785 + rnd() * .5, r = 27 + rnd() * 22; k.at(Math.cos(a) * r, rnd() * H, Math.sin(a) * r, 1.571 - a + Math.PI, 0, 0, 1); nuagePapier(k, 5 + rnd() * 6, ...NUAGES[Z.id]); } yield;
+      for (let j = 0; j < 8; j++) { const a = j * .785 + rnd() * .5, r = 27 + loin * 1.2 + rnd() * 22; k.at(Math.cos(a) * r, rnd() * H, Math.sin(a) * r, 1.571 - a + Math.PI, 0, 0, 1); nuagePapier(k, 5 + rnd() * 6, ...NUAGES[Z.id]); } yield;
       const c = E.pad, m = c.m, pt = s => { const lz = -(c.hz - .1); return [c.x + m[0] * s * c.hx * .9 + m[2] * lz, c.y - y0 + c.hy + 2.6, c.z + m[6] * s * c.hx * .9 + m[8] * lz]; }, b = pt(1), a = pt(-1); for (const p of [a, b]) { k.at(p[0], p[1] - 1.3, p[2]); k.cyl(.04, .05, 2.6, '#fffaf0', 'mat', 0, 0, 0, 0, 0, 0, 6); } guirlande(k, a, b, FANIONS);
     }
-    for (const c of cols) if (c.fourche) this.panneaux(k, G0, c, y0);
+    for (const c of cols) if (c.fourche) this.panneaux(k, G0, c, y0); else if (c.gare) this.quai(k, G0, c, y0);
     yield; for (const [mat, l] of Object.entries(k.m)) { const q = new Kit(st); q.m = { [mat]: l }; G0.add(q.out(this.mats)); yield; }
     G0.userData.mob = mob; return G0;
+  }
+  // Une grande épreuve : partie fixe dans l'étape, partie mobile dans son propre groupe.
+  *grand(c, k, G0, mob, y0) {
+    const K = f => { const q = new Kit(this.st); f(q); return q.out(this.mats); }, g = K(q => GRANDS[c.kind](q, c)), u = g.userData, ajoute = (h, x = 0, y = 0, z = 0) => { h.position.set(x, y, z); g.add(h); return h; };
+    g.position.set(c.x0 ?? c.x, (c.y0 ?? c.y) - y0, c.z0 ?? c.z); g.rotation.y = c.yaw; G0.add(g); socle(k, c, y0); yield;
+    if (c.kind === 'catapulte') u.toile = ajoute(K(q => GRANDS.toile(q, c)), 0, c.hy - .04, 0);
+    if (c.kind === 'canon') { u.fumee = ajoute(K(q => GRANDS.fumee(q, c)), 0, c.hy, 0); }
+    if (c.kind === 'souffle') { u.pales = ajoute(K(q => GRANDS.pales(q, c)), 0, c.hy - .3, 0); u.rubans = [0, 1, 2].map(() => ajoute(K(q => GRANDS.rubans(q, c)))); }
+    if (c.kind === 'belier') u.bras = ajoute(K(q => GRANDS.bras(q, c)), 0, 0, c.cote * .6);
+    if (c.course) { G0.remove(g); u.eol = eoliennes(c, () => new Kit(this.st), q => q.out(this.mats), G0, y0); yield; u.gs = c.kind === 'voiture' ? [K(voiture)] : [K(loco), ...[0, 1, 2].map(j => K(q => chariot(q, j)))]; if (c.kind === 'train') { const f = u.gs[0].userData.fumee = K(vapeur); f.position.set(0, 2.3, 1.35); u.gs[0].add(f); } u.gs.forEach(h => G0.add(h)); }
+    if (!['os', 'disque'].includes(c.kind)) mob.push([g, c, y0]); yield;
+  }
+  bouger(g, c, y0, T) { // renvoie vrai si la pièce est placée ici
+    const u = g.userData; if (c.course) { conduire(u.gs, c, y0, T); for (const [h, q] of u.eol) h.rotation.z = q.om * T + q.ph; return true; }
+    if (c.kind === 'catapulte') { u.toile.position.y = c.hy - .04 + (c.s > 0 ? Math.sin((1 - c.s) * 34) * c.s * .5 : 0); return true; }
+    if (c.kind === 'canon') { u.fumee.visible = c.s > .02; u.fumee.scale.setScalar(.5 + (1 - c.s) * 1.3); return true; }
+    if (c.kind === 'souffle') { u.pales.rotation.y = T * 14; u.rubans.forEach((h, j) => { const f = ((T * .55 + j / 3) % 1); h.position.y = c.hy + f * (c.souffle - 1.5); h.rotation.y = T * 1.6 + j * 2; h.scale.setScalar(Math.sin(f * 3.14) * .9 + .1); }); return true; }
+    if (c.kind === 'helice' || c.kind === 'bloc') g.rotation.y = c.yaw + (c.a || 0); if (c.kind === 'laser') g.children[0].parent.visible = !(T - (c.coupe ?? -9) < .3) || (T * 20 | 0) % 2 === 0; if (c.kind === 'belier') u.bras.scale.z = c.cote * Math.max(.2, Math.hypot(c.x - c.x0, c.z - c.z0) + .5);
+  }
+  // Le quai d'embarquement.
+  quai(k, G0, c, y0) {
+    const m = c.m, train = G0 && this.level.route[c.route + 1]?.c.kind === 'train', P = (lx, ly, lz) => [c.x + m[0] * lx + m[2] * lz, c.y - y0 + c.hy + ly, c.z + m[6] * lx + m[8] * lz], X = c.hx - .3, Z = c.hz - .15, txt = train ? 'TOUS DANS LE TRAIN' : 'TOUS EN VOITURE', col = train ? '#2f8f4a' : '#f2482f';
+    for (const s of [-1, 1]) { k.at(...P(X, 1.7, s * Z), c.yaw); k.cyl(.07, .09, 3.4, '#8a5a38', 'bois', 0, 0, 0, 0, 0, 0, 7); } const w = Z * 2 + .4, mat = (this.textes ||= {})[txt] ||= new THREE.MeshLambertMaterial({ map: ecriteau(txt, col) }), q = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), mat); q.position.set(...P(X - .06, 3.2, 0)); q.rotation.y = Math.atan2(-m[0], -m[6]); G0.add(q); k.at(...P(X, 3.2, 0), c.yaw); k.box(.06, w / 4 + .08, w + .08, col, 'bois', 0, 0, 0, 0, 0, 0, .01);
   }
   // Un embranchement : une porte pour le raccourci, une flèche de chaque côté pour les détours.
   panneaux(k, G0, c, y0) {
@@ -358,7 +384,7 @@ export class Vue {
       const mem = (x, y, f) => { const q = mk(f); q.position.set(x, y, 0); corps.add(q); return q; };
       const br = [-1, 1].map(s => mem(s * .29, .95, k => { cap(k, .078, .26, c, 'mat', 0, -.17, 0); k.tor(.082, .022, '#fffaf0', 'mat', 0, -.26, 0, 1.571); k.sph(.095, '#fffaf0', 'mat', 0, -.39, 0); })), ja = [-1, 1].map(s => mem(s * .125, .5, k => { cap(k, .095, .18, '#3a3d4a', 'mat', 0, -.16, 0); k.tor(.095, .026, c, 'mat', 0, -.32, 0, 1.571); k.box(.19, .15, .31, '#6b4a33', 'bois', 0, -.42, .05, 0, 0, 0, .06); k.box(.2, .045, .33, '#e8dcc0', 'mat', 0, -.485, .05, 0, 0, 0, .015); }));
       const arme = mk(batte); arme.position.set(0, -.4, .02); arme.rotation.x = 1.5; br[1].add(arme); const etoiles = mk(k => { for (let j = 0; j < 4; j++) k.add(new THREE.OctahedronGeometry(.09).scale(1, 1, .5), '#ffd34d', 'glow', Math.cos(j * 1.571) * .36, 0, Math.sin(j * 1.571) * .36); }); etoiles.position.y = 1.75;
-      g.add(corps, etiquette(this.noms?.[i] ?? nom, c)); g.add(etoiles); const alerte = etiquette('!', '#ff4b2b'); g.add(alerte); this.perso.add(g); this.P.push({ alerte, face: 0, mp: 0, arme, etoiles, chute: 0, g, corps, br, ja, ph: i, sq: 0, a: [0, 0], lean: 0 });
+      g.add(corps, etiquette(this.noms?.[i] ?? nom, c)); g.add(etoiles); const para = mk(k => { k.at(0, 0, 0); parachute(k, c); }); para.position.y = 3.05; g.add(para); const alerte = etiquette('!', '#ff4b2b'); g.add(alerte); this.perso.add(g); this.P.push({ para, ouvre: 0, alerte, face: 0, mp: 0, arme, etoiles, chute: 0, g, corps, br, ja, ph: i, sq: 0, a: [0, 0], lean: 0 });
     }
     this.nl = 30; const m = new THREE.InstancedMesh(new THREE.TorusGeometry(.085, .027, 6, 10).scale(1, 1.55, 1), this.style === 'bd' ? new THREE.MeshToonMaterial({ gradientMap: this.mats.mat.gradientMap }) : this.style === 'cine' ? new THREE.MeshStandardMaterial({ roughness: .4, metalness: .75 }) : papier(new THREE.MeshLambertMaterial({ flatShading: true }), NOISE, { grain: .5, pli: 0 }), Math.max(1, (n - 1) * this.nl)); m.castShadow = true; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); this.chaine = m; this.perso.add(m); this.noeuds = null;
   }
@@ -371,7 +397,7 @@ export class Vue {
     const ox = ar ? 500 : 0; this.world.visible = !ar; this.arene.visible = !!ar; const T = sim.t; this.sky.material.uniforms.t.value = T;
     this.yc = cam.ty; if (!ar) { this.charger(cam.ty, this.msDecor ?? 3); this.bas.visible = cam.y < 260; }
     for (const G0 of this.tr.values()) for (const [g, c, y0, top] of G0.userData.mob) { if (c.kind === 'roue') g.rotation.y = c.om * T; else if (c.kind === 'tapis') { const q = ((c.sens * T) % .8) - .4 * Math.sign(c.sens); g.position.set(c.x + c.m[0] * q * .5, top, c.z + c.m[6] * q * .5); } else if (c.kind === 'batte') g.visible = !(sim.battes.get(c.b.i) > T);
-      else { g.position.set(c.x, c.y - y0, c.z);
+      else if (GRANDS[c.kind] && this.bouger(g, c, y0, T)) ; else { if (!GRANDS[c.kind] || c.mv || c.belier) g.position.set(c.x, c.y - y0, c.z);
         if (c.kind === 'geante') g.quaternion.setFromAxisAngle(V0.set(0, 1, 0), -c.s / c.r).premultiply(g.userData.q); else if (c.kind === 'boule') { g.rotation.set(0, c.yaw || 0, 0); g.rotation.z = -T * 5; g.visible = Math.hypot(c.vx, c.vy, c.vz) > .01; }
         else if (c.kind === 'pendule') { const px = c.x0 - c.x, py = c.y0 + c.mv.L - c.y, pz = c.z0 - c.z, l = Math.hypot(px, py, pz); g.quaternion.setFromUnitVectors(V0.set(0, 1, 0), V1.set(px / l, py / l, pz / l)); }
         else if (c.mv?.f === 'port') { g.rotation.y = c.yaw + (c.a || 0); if (g.userData.helices) g.userData.helices.forEach((h, j) => { h.rotation.y = T * (j % 2 ? 31 : -31); }); } } }
@@ -380,8 +406,12 @@ export class Vue {
       const lien = pend ? sim.links[p.lien] : aide ? sim.links[aide.lien] : null, but = lien ? lien.P || (pend ? [sim.players[p.sauveur].x, 0, sim.players[p.sauveur].z] : [aide.x, 0, aide.z]) : null; // il regarde sa chaîne
       if (but && Math.hypot(but[0] - p.x, but[2] - p.z) > .15) v.face += ecart(Math.atan2(but[0] - p.x, but[2] - p.z), v.face) * (1 - Math.exp(-dt * 9)); else if (!but) v.face += ecart(p.yaw, v.face) * (1 - Math.exp(-dt * 25)); v.corps.rotation.y = v.face;
       const vm = lien ? Math.max(0, -(pend ? p.vL : aide.vL)) : 0; v.vm = (v.vm || 0) + (Math.min(3, vm) - (v.vm || 0)) * (1 - Math.exp(-dt * 8)); v.mp += dt * v.vm * 4.6; v.alerte.visible = pend; if (pend) { v.alerte.position.y = 2.6 + Math.abs(Math.sin(T * 5)) * .25; v.alerte.scale.set(ar ? 5 : 3.4, ar ? 1.25 : .85, 1); }
+      v.ouvre += ((p.para ? 1 : 0) - v.ouvre) * (1 - Math.exp(-dt * 9)); v.para.visible = v.ouvre > .05; if (v.para.visible) { v.para.scale.set(v.ouvre, .6 + v.ouvre * .4, v.ouvre); v.para.rotation.set(Math.sin(T * 1.7 + i) * .1, v.face, Math.cos(T * 1.3 + i) * .1); }
       let roulis = 0, haut = 0; const S = Math.sin(v.ph), eff = mv && ten > 12 && sp < 2.5; let b = [-S * .9, S * .9], z = [.12, .12], j = [S * .85, -S * .85], sq = 0, lean = mv ? Math.min(.24, sp * .035) + (eff ? .42 : 0) : 0;
-      if (p.grab) { b = [-2.95, -2.95]; j = [.25 + Math.sin(T * 3 + i) * .2, -.1]; } else if (p.hisse > 0) { const q = 1 - p.hisse / .6, u = Math.sin(q * Math.PI); b = [-2.7 + q * 3, -2.7 + q * 3]; z = [.25 + u * .3, .25 + u * .3]; j = [-1.7 * u, .35 * u]; lean = .55 * u; }
+      if (p.siege >= 0) { const c = sim.cols[p.siege], saut = c.h > .15; b = p.place === 0 && c.kind === 'voiture' ? [-1.25 + c.u * .08, -1.25 - c.u * .08] : saut || c.v === 4 ? [-2.8, -2.8] : [-.7, -.7]; z = [.05, .05]; j = [-1.4, -1.4]; sq = .26; lean = 0; roulis = c.kind === 'train' ? -(p.in.x * c.vz - p.in.z * c.vx) / (Math.hypot(c.vx, c.vz) || 1) * .35 : -(c.vu || 0) * .05; }
+      else if (p.vol > 0) { b = [-2.9, -2.9]; z = [.35, .35]; j = [.3 + Math.sin(T * 11 + i) * .4, .3 - Math.sin(T * 11 + i) * .4]; lean = p.vy > 0 ? .25 : .9; roulis = Math.sin(T * 5 + i * 2) * .3; }
+      else if (p.para) { b = [-2.8, -2.8]; z = [.12, .12]; j = [Math.sin(T * 3 + i) * .3, -Math.sin(T * 3 + i) * .3]; }
+      else if (p.grab) { b = [-2.95, -2.95]; j = [.25 + Math.sin(T * 3 + i) * .2, -.1]; } else if (p.hisse > 0) { const q = 1 - p.hisse / .6, u = Math.sin(q * Math.PI); b = [-2.7 + q * 3, -2.7 + q * 3]; z = [.25 + u * .3, .25 + u * .3]; j = [-1.7 * u, .35 * u]; lean = .55 * u; }
       else if (pend && !(p.ko > 0)) { const M = Math.sin(v.mp), a = v.vm > .25 ? 1 : 0; if (p.monte && a) { b = [-2.55 + M * .6, -2.55 - M * .6]; z = [-.16, -.16]; const f = Math.sin(v.mp * 2) * .5 + .5; j = [-.35 - f * 1.05, -.2 - f * 1.05]; roulis = M * .13; haut = f * .1; lean = -.1 + f * .16; } else if (p.monte) { b = [-2.9, -2.45]; z = [-.16, -.16]; j = [-.9, -.75]; roulis = Math.sin(T * 9) * .03; } else { b = [-2.95, -2.7]; z = [-.14, -.14]; j = [Math.sin(T * 2.6 + i) * .4, -Math.sin(T * 2.6 + i) * .4]; roulis = Math.sin(T * 1.6 + i) * .1; } }
       else if (!on && ten > 9) { b = [-2.8, -2.5]; j = [Math.sin(T * 4 + i) * .5, -Math.sin(T * 4 + i) * .5]; z = [-.1, -.1]; } else if (!on) { b = [-2.1, -2.1]; z = [.7, .7]; j = [.7, -.35]; }
       else if (aide) { const M = Math.sin(v.mp), a = v.vm > .25; b = a ? [-1.2 + M * .75, -1.2 - M * .75] : [-1.45, -1.05]; z = [-.24, -.24]; j = [-.75, .5]; sq = .14; lean = -.4 + (a ? Math.sin(v.mp * 2) * .12 : 0); roulis = a ? M * .07 : 0; }

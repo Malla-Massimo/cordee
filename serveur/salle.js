@@ -1,7 +1,9 @@
 // Une salle = une cordée. Le serveur fait foi : les joueurs n'envoient que leurs touches.
 import { Sim, near, rank } from '../maquette/sim.js';
 import { build, reprise, poserSur } from '../maquette/level.js';
+import { asseoir } from '../maquette/engins.js';
 const MODELE = build(); // la tour se construit une fois, chaque salle en reçoit une copie
+const ROUTE = ['u', 'vs', 'vu', 'h', 'vh', 'choc', 'cp', 'abri']; // l'état d'un véhicule, lu dans le même ordre par enligne.js
 const r2 = v => Math.round(v * 1000) / 1000;
 export const nomPropre = n => String(n ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14) || 'Grimpeur';
 export class Salle {
@@ -14,7 +16,7 @@ export class Salle {
     const n = this.membres.length, old = this.sim; if (!n) { this.sim = null; return; } old?.players.forEach(p => { if (p.sur >= 0) old.poser(p); });
     const base = poserSur(this.level, this.k), av = this.membres.map(m => m.p); this.pris = [];
     this.sim = new Sim(this.level.cols, n, (i, k) => { const p = av[i]; if (p) return [p.x, p.y, p.z, p.yaw]; const v = av.findLast?.(q => q); return v ? this.aCote(v) : base(i, k); }, this.lg, this.level, !!old);
-    if (old) this.sim.reprendre(old, av); this.sim.players.forEach((p, i) => { if (!av[i]) p.k = this.k; this.membres[i].p = p; });
+    if (old) this.sim.reprendre(old, av); this.sim.players.forEach((p, i) => { if (!av[i]) { p.k = this.k; const v = av.findLast?.(q => q); if (v?.siege >= 0) asseoir(this.sim, p, this.level.cols[v.siege]); else if (v && (v.vol > 0 || v.para)) Object.assign(p, { vol: v.vol, para: v.para, vx: v.vx, vy: v.vy, vz: v.vz, g: v.g }); } this.membres[i].p = p; }); // on monte directement à bord si la cordée roule
   }
   aCote(v) { // à côté du dernier de la cordée s'il est posé, sinon juste au-dessus de lui
     const c = v.ground > 0 && v.col, P = this.sim?.players || [], pris = this.pris ||= [];
@@ -41,5 +43,5 @@ export class Salle {
     if (!this.gagne && P.every(p => p.ground > 0 && p.y > this.but - .3)) { this.gagne = true; const h = Math.round(this.but); this.envoyer({ a: 'note', t: h >= 3000 ? '3000 m ! Toute la cordée est au sommet.' : `Objectif atteint : ${h} m ! Vous pouvez continuer à grimper.` }); if (this.hub) this.envoyer({ a: 'fini', r: this.membres.map(m => ({ id: m.id, score: h })) }); }
     if (++this.tic % 2 === 0) this.etat();
   }
-  etat() { const s = this.sim; if (!s) return; this.envoyer({ a: 'e', t: r2(s.t), p: s.players.map(p => { const I = p.in; return [r2(p.x), r2(p.y), r2(p.z), r2(p.vx), r2(p.vy), r2(p.vz), r2(p.yaw), r2(I.x), r2(I.z), (I.run ? 1 : 0) | (I.jump ? 2 : 0) | (I.grab ? 4 : 0) | (I.haul ? 8 : 0) | (I.brace ? 16 : 0) | (I.frappe ? 32 : 0), p.grab ? [p.grab.c.i, ...p.grab.l.map(r2), ...p.grab.n.map(r2)] : 0, p.ko > 0 || p.batte || p.coup > 0 || p.sur >= 0 || p.abri > 0 ? [r2(p.ko), p.batte, r2(p.coup), p.sur, r2(p.abri)] : 0]; }), b: [...s.battes].filter(e => e[1] > s.t).map(e => [e[0], r2(e[1])]), w: s.etats.filter(c => c.s || c.v || c.w8).map(c => [c.i, r2(c.s), r2(c.v), r2(c.w8)]), l: s.links.map(l => r2(l.L)) }); }
+  etat() { const s = this.sim; if (!s) return; this.envoyer({ a: 'e', t: r2(s.t), p: s.players.map(p => { const I = p.in; return [r2(p.x), r2(p.y), r2(p.z), r2(p.vx), r2(p.vy), r2(p.vz), r2(p.yaw), r2(I.x), r2(I.z), (I.run ? 1 : 0) | (I.jump ? 2 : 0) | (I.grab ? 4 : 0) | (I.haul ? 8 : 0) | (I.brace ? 16 : 0) | (I.frappe ? 32 : 0), p.grab ? [p.grab.c.i, ...p.grab.l.map(r2), ...p.grab.n.map(r2)] : 0, p.ko > 0 || p.batte || p.coup > 0 || p.sur >= 0 || p.abri > 0 || p.siege >= 0 || p.vol > 0 || p.para ? [r2(p.ko), p.batte, r2(p.coup), p.sur, r2(p.abri), p.siege, p.place, r2(Math.max(0, p.vol)), p.para] : 0]; }), b: [...s.battes].filter(e => e[1] > s.t).map(e => [e[0], r2(e[1])]), w: s.etats.filter(c => c.course ? c.v || c.w8 : c.s || c.v || c.w8).map(c => c.course ? [c.i, r2(c.s), c.v, r2(c.w8), ...ROUTE.map(k => r2(c[k]))] : [c.i, r2(c.s), r2(c.v), r2(c.w8)]), l: s.links.map(l => r2(l.L)) }); }
 }

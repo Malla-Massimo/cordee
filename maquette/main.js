@@ -21,17 +21,18 @@ function partir(zi = S.zi, k = null) { // k : reprendre sur cette plateforme
   if (vue.n !== sim.players.length) vue.persos(sim.players.length); vue.noeuds = null;
 }
 // La caméra se met derrière le grimpeur : face à la suite du chemin, ou face au bord s'il pend dans le vide.
+const derriere = p => { const a = sim.cols[p.siege].cap || 0; return Math.atan2(-Math.sin(a), -Math.cos(a)); }; // à bord : derrière le véhicule
 const yawAuto = () => {
-  const p = sim.players[lead], l = sim.level; if (!l?.route) return yaw; const pe = p.pend > .3 && sim.links[p.lien]; let x, z;
+  const p = sim.players[lead], l = sim.level; if (!l?.route) return yaw; if (p.siege >= 0) return derriere(p); const pe = p.pend > .3 && sim.links[p.lien]; let x, z;
   if (pe) { const q = sim.players[p.sauveur], b = pe.P || [q.x, 0, q.z]; x = b[0] - p.x; z = b[2] - p.z; if (Math.hypot(x, z) < .8 && q.col) { x = q.col.x - p.x; z = q.col.z - p.z; } }
-  else { const k = Math.max(0, rank(p)), R = l.route, F = R[k]?.c.fourche && !p.voie ? R[R[k].c.fourche.b].c : null, V = p.voie ? chemin(sim, lead, lead) : R; if (F) { x = F.x - p.x; z = F.z - p.z; } else { x = z = 0; [[1, .8], [2, 1], [3, .5]].forEach(([d, w]) => { const c = (V[k + d] || R[R.length - 1]).c, u = c.x - p.x, v = c.z - p.z, n = Math.hypot(u, v) || 1; x += u / n * w; z += v / n * w; }); } }
+  else { const k = Math.max(0, rank(p)), R = l.route, F = R[k]?.c.fourche && !p.voie ? R[R[k].c.fourche.b].c : null, V = p.voie ? chemin(sim, lead, lead) : R; if (R[k]?.c.gare && R[k + 1].c.course) { const P = R[k + 1].c.course.P; x = P.X[3] - p.x; z = P.Z[3] - p.z; } else if (F) { x = F.x - p.x; z = F.z - p.z; } else { x = z = 0; [[1, .8], [2, 1], [3, .5]].forEach(([d, w]) => { const c = (V[k + d] || R[R.length - 1]).c, u = c.x - p.x, v = c.z - p.z, n = Math.hypot(u, v) || 1; x += u / n * w; z += v / n * w; }); } }
   return Math.hypot(x, z) < .2 ? yaw : Math.atan2(-x, -z);
 };
-let recul = 99, zoom = 1; const gene = c => !(c.sol || c.boule || c.prise || c.grimpe || c.mv?.f === 'port'); // ce qui peut cacher le grimpeur
+let recul = 99, zoom = 1; const FINS = new Set(['belier', 'surgi', 'piston', 'helice', 'bloc', 'os', 'grillage']), gene = c => !(c.sol || c.boule || c.prise || c.grimpe || c.fant || FINS.has(c.kind) || c.mv?.f === 'port'); // ce qui peut cacher le grimpeur
 function place(k) {
   if (S.mode === 'force') { const m = sim.players.reduce((a, p) => a + p.x, 0) / sim.players.length; cam.tx += (m - cam.tx) * k; const L = innerWidth / innerHeight; cam.x = cam.tx + 2; cam.y = 5; cam.z = Math.max(13, 23 / Math.max(L, .5)); const cache = ($('force').offsetHeight + 24) / innerHeight; cam.ty = 5 - cam.z * Math.tan(Math.atan(4 / cam.z) + Math.atan(cache * Math.tan(vue.cam.fov * .00873))); cam.tz = 0; return; }
   const p = sim.players[lead], tx = p.x, ty = p.y + 1, tz = p.z; cam.tx += (tx - cam.tx) * k; cam.ty += (ty - cam.ty) * k; cam.tz += (tz - cam.tz) * k;
-  zoom += ((p.pend > .3 || [sim.players[lead - 1], sim.players[lead + 1]].some(q => q?.pend > .3 && sim.players[q.sauveur] === p) ? .62 : 1) - zoom) * Math.min(1, k * .4); let D = (dist + sim.players.length * .28) * zoom; const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
+  zoom += ((p.pend > .3 || [sim.players[lead - 1], sim.players[lead + 1]].some(q => q?.pend > .3 && sim.players[q.sauveur] === p) ? .62 : p.siege >= 0 || p.vol > 0 || p.para ? 1.35 : 1) - zoom) * Math.min(1, k * .4); let D = (dist + sim.players.length * .28) * zoom; const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
   const ex = cam.tx + dx * D * .5, ey = cam.ty + dy * D * .5, ez = cam.tz + dz * D * .5, C = level.cols.filter(c => gene(c) && (c.x - ex) ** 2 + (c.y - ey) ** 2 + (c.z - ez) ** 2 < (c.br + D * .5 + .6) ** 2);
   let L = D; boucle: for (let s = 1.3; s < D; s += .3) for (const c of C) if (closest(c, cam.tx + dx * s, cam.ty + dy * s, cam.tz + dz * s).d < .3) { L = Math.max(1.7, s - .35); break boucle; }
   recul = L < recul ? recul + (L - recul) * Math.min(1, k * 2.2) : recul + (L - recul) * Math.min(1, k * .35); if (k === 1) recul = L; D = Math.min(D, recul);
@@ -40,7 +41,7 @@ function place(k) {
 function lire(p) {
   const I = p.in; p.robot = false; I.frappe = !!(T.KeyF || T.frappe); rank(p);
   let r = (T.KeyD || T.ArrowRight ? 1 : 0) - (T.KeyA || T.ArrowLeft ? 1 : 0) + touch.x, f = (T.KeyW || T.ArrowUp ? 1 : 0) - (T.KeyS || T.ArrowDown ? 1 : 0) - touch.z; const m = Math.max(1, Math.hypot(r, f)); r /= m; f /= m;
-  const s = Math.sin(yaw), c = Math.cos(yaw); I.x = r * c - f * s; I.z = -r * s - f * c; I.run = !!(T.ShiftLeft || T.ShiftRight) || Math.hypot(touch.x, touch.z) > .95; I.jump = !!(T.Space || T.jump); I.grab = !!(T.KeyE || T.KeyR || T.grab); I.haul = S.mode === 'force' ? I.grab : sim.tirer(p, I.grab); I.brace = !!(T.KeyC || T.brace);
+  const y = p.siege >= 0 ? derriere(p) : yaw, s = Math.sin(y), c = Math.cos(y); I.x = r * c - f * s; I.z = -r * s - f * c; I.run = !!(T.ShiftLeft || T.ShiftRight) || Math.hypot(touch.x, touch.z) > .95; I.jump = !!(T.Space || T.jump); I.grab = !!(T.KeyE || T.KeyR || T.grab); I.haul = S.mode === 'force' ? I.grab : sim.tirer(p, I.grab); I.brace = !!(T.KeyC || T.brace);
 }
 function commandes() {
   const P = sim.players; if (S.mode === 'ligne') { lire(P[lead]); ligne.touches(P[lead].in); return; }
@@ -57,14 +58,15 @@ function boucle(now) {
     const P = sim.players, p = P[lead], y = Math.max(0, Math.round(p.y)); let e = 0; level.etapes.forEach((E, i) => { if (p.y > E.base - 1) e = i; });
     if (level.etapes[e].zone !== level.etapes[S.zi].zone && p.ground > 0) { const m = e > S.zi; S.zi = e; if (m && S.mode === 'grimpe') note(`Nouveau thème : ${ZONES[level.etapes[e].zone].nom}`); peindre(); } else if (p.ground > 0) S.zi = e;
     if (!demo) { // tout se joue sur la hauteur : on garde le record, et la position pour reprendre plus tard
-      if (p.y > S.haut) S.haut = Math.min(3000, p.y); if (p.ground > 0 || p.grab) { if (pic - p.y > 12) note(`Chute de ${Math.round(pic - p.y)} m. On remonte !`, 3500); pic = p.y; }
+      if (p.y > S.haut) S.haut = Math.min(3000, p.y); if (p.siege >= 0) pic = p.y; else if (p.ground > 0 || p.grab) { if (pic - p.y > 12) note(`Chute de ${Math.round(pic - p.y)} m. On remonte !`, 3500); pic = p.y; }
       if ((sauv += dt) > 3) { sauv = 0; if (S.mode === 'grimpe' && P.some(q => q.ground > 0)) S.ici = Math.max(0, rank(p)); sauve(); }
+      if (DITS[p.dit]) { note(DITS[p.dit], 3200); p.dit = ''; }
       if (p.dit === 'batte') { p.dit = ''; note('Une batte ! F pour assommer un équipier, 3 coups.', 4500); } if (p.ko > 1.5 && !p.vuKo) note('Assommé ! Tes équipiers peuvent te porter.', 3500); p.vuKo = p.ko > 0; $('b-frappe').hidden = !(p.batte > 0);
       if (p.sur < 0 && !p.ko && p.ground > 0 && P.some(q => q !== p && q.ko > 1.5 && q.par < 0 && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.7)) { if (!p.vuPorte) note('E pour porter ton équipier'); p.vuPorte = true; } else if (!P.some(q => q.ko > 0)) p.vuPorte = false;
     }
     if (S.mode === 'grimpe' && !gagne && P.every(p => p.ground > 0 && p.y > level.haut - .3)) { gagne = true; note('3000 m ! Toute la cordée est au sommet.', 12000); }
     if (demo) { stag += dt; const m = Math.max(...P.map(rank)); if (m > haute) { haute = m; stag = 0; } if (stag > 40 || (gagne && stag > 12)) partir(gagne ? 0 : S.zi); }
-    libre += dt; const pd = P[lead].pend > .4; if (pd && libre > 1) pitch += (.12 - pitch) * Math.min(1, dt * 1.5); else if (!pd && libre > 4) pitch += (.3 - pitch) * Math.min(1, dt * .7); if (demo || (pd && libre > 1) || (libre > 4 && Math.hypot(P[lead].vx, P[lead].vz) > 1.5)) { let d = (yawAuto() - yaw + 9.4248) % 6.2832 - 3.1416; yaw += d * Math.min(1, dt * (pd ? 2.2 : demo ? 1.4 : .9)); }
+    libre += dt; const pd = P[lead].pend > .4; if (pd && libre > 1) pitch += (.12 - pitch) * Math.min(1, dt * 1.5); else if (!pd && libre > 4) pitch += (.3 - pitch) * Math.min(1, dt * .7); const roule = P[lead].siege >= 0 && libre > 1.2; if (roule) pitch += (.34 - pitch) * Math.min(1, dt); if (demo || roule || (pd && libre > 1) || (libre > 4 && Math.hypot(P[lead].vx, P[lead].vz) > 1.5)) { let d = (yawAuto() - yaw + 9.4248) % 6.2832 - 3.1416; yaw += d * Math.min(1, dt * (roule ? 3.4 : pd ? 2.2 : demo ? 1.4 : .9)); }
     if (img % 5 === 0) geste(P, p);
     $('alt').textContent = y + ' m sur 3000'; $('zone').textContent = `Thème ${ZONES[level.etapes[e].zone].nom}` + (S.haut >= 1 ? `, record ${Math.round(S.haut)} m` : '');
   } else {
@@ -81,13 +83,18 @@ const nomDe = i => S.mode === 'ligne' ? ligne.joueurs[i]?.nom : JOUEURS[i][0], d
 function geste(P, p) {
   let t = '', c = '', q = null, part = null; const m = v => v < 1 ? 'presque en haut' : `encore ${Math.ceil(v)} m`;
   const haut = p.pend > .25 && P[p.sauveur], e = haut && sim.links[p.lien], reste = q => Math.max(0, (sim.links[q.lien]?.P?.[1] ?? P[q.sauveur].y) - q.y - 1.9);
-  if (demo || p.ko > 0 || p.par >= 0) ; else if (haut) { const r = reste(p), aide = haut.in.haul && !(haut.ko > 0); c = 'grab'; t = p.monte ? `Tu grimpes à la chaîne, ${m(r)}` : `Maintiens pour grimper à la chaîne, ${m(r)}`; q = aide ? `${nomDe(p.sauveur)} te remonte aussi` : `${nomDe(p.sauveur)} te retient`; part = 1 - Math.min(1, r / sim.lmax); if (p.monte) c += ' ok'; }
+  const aBord = p.siege >= 0 && sim.cols[p.siege], L = p.ground > 0 && p.col?.lance;
+  if (demo || p.ko > 0 || p.par >= 0) ;
+  else if (aBord) { const n = P.filter(q => q.siege === p.siege).length, v = aBord, seul = P.length - n;
+    if (v.v === 0) { t = seul ? `On attend la cordée : ${n} sur ${P.length} à bord` : 'C’est parti !'; c = 'attends'; } else if (v.v === 1 && v.s < 60) { if (v.kind === 'train') { c = 'cotes'; t = 'Penchez-vous tous du même côté'; q = 'et sautez ensemble au-dessus des barrières'; } else if (p.place === 0) { c = 'volant'; t = 'Tu conduis !'; q = 'Maj pour foncer, vise les tremplins pour passer les trous'; } else { c = 'jump'; t = 'Sautez ensemble pour faire bondir la voiture'; q = `${nomDe(P.find(q => q.siege === p.siege && q.place === 0)?.i ?? lead)} conduit`; } } }
+  else if (L) { const n = P.filter(q => q.col === p.col).length; c = 'attends'; t = n < P.length ? `Montez tous dessus : ${n} sur ${P.length}` : 'Tenez-vous prêts…'; } else if (haut) { const r = reste(p), aide = haut.in.haul && !(haut.ko > 0); c = 'grab'; t = p.monte ? `Tu grimpes à la chaîne, ${m(r)}` : `Maintiens pour grimper à la chaîne, ${m(r)}`; q = aide ? `${nomDe(p.sauveur)} te remonte aussi` : `${nomDe(p.sauveur)} te retient`; part = 1 - Math.min(1, r / sim.lmax); if (p.monte) c += ' ok'; }
   else if (p.grab) { const g = p.grab.c, bas = [P[lead - 1], P[lead + 1]].find(q => q?.pend > .25 && q.y < p.y - .8); if (g.prise) ; else if (bas) { c = 'grab ok'; t = `Tu tiens ${nomDe(bas.i)}, garde la touche`; q = 'Il ou elle va s’accrocher à côté de toi'; } else if (g.grimpe) { c = 'jump'; t = 'Avance pour grimper, puis saute en haut'; } else { c = 'jump'; t = 'Appuie pour te hisser'; q = 'ou avance vers le bord'; } }
   else if (p.ground > 0) { const v = [P[lead - 1], P[lead + 1]].filter(q => q && q.pend > .25 && !q.grab && P[q.sauveur] === p).sort((a, b) => a.y - b.y)[0]; if (v) { const r = reste(v); c = 'grab'; t = p.in.haul ? `Tu remontes ${nomDe(v.i)}, ${m(r)}` : `Maintiens pour aider ${nomDe(v.i)} à remonter, ${m(r)}`; part = 1 - Math.min(1, r / sim.lmax); if (p.in.haul) c += ' ok'; } else if (Math.hypot(p.in.x, p.in.z) < .1 && !(p.sur >= 0)) { const h = [P[lead - 1], P[lead + 1]].find(q => q && q.y > p.y + 1.6 && (q.ground > 0 || q.grab)); if (h) { c = p.leve ? 'grab ok' : 'grab'; t = `Maintiens pour monter vers ${nomDe(h.i)}`; } } }
   const f = p.ground > 0 && p.col?.fourche; if (!demo && f && p.fvu !== p.col.i) { p.fvu = p.col.i; note(`Tout droit : le raccourci, plus raide. À ${f.s > 0 ? 'droite' : 'gauche'} : le chemin tranquille.${f.trois ? ` À ${f.s > 0 ? 'gauche' : 'droite'} : un détour.` : ''}`, 5500); }
-  const cle = [t, c, q].join('|'), k = c.split(' ')[0]; if (part != null) $('gb').style.transform = `scaleX(${part})`; if (cle === gV) return; gV = cle; const G = $('geste'); G.hidden = !t; G.className = c.includes('ok') ? 'ok' : ''; if (t) { $('gk').textContent = doigt ? { grab: 'Saisir', jump: 'Sauter' }[k] : { grab: 'E', jump: 'Espace' }[k]; $('gt').textContent = t; $('gq').textContent = q || ''; $('gq').hidden = !q; $('gr').hidden = part == null; }
+  const cle = [t, c, q].join('|'), k = c.split(' ')[0]; if (part != null) $('gb').style.transform = `scaleX(${part})`; if (cle === gV) return; gV = cle; const G = $('geste'); G.hidden = !t; G.className = c.includes('ok') ? 'ok' : ''; if (t) { $('gk').textContent = doigt ? { grab: 'Saisir', jump: 'Sauter', volant: 'Rond', cotes: 'Rond', attends: '…' }[k] : { grab: 'E', jump: 'Espace', volant: 'ZQSD', cotes: 'Q ou D', attends: '…' }[k]; $('gt').textContent = t; $('gq').textContent = q || ''; $('gq').hidden = !q; $('gr').hidden = part == null; }
   document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('vif', !!t && b.dataset.t === k));
 }
+const DITS = { laser: 'Laser touché : le gant part !', envol: 'Accrochez-vous !', remorque: 'Raté ! On vous repose sur la piste.', para: 'Parachute ouvert.' };
 const barre = { g: 0, d: 0 }; let nt; function note(t, ms = 2600) { const m = $('msg'); m.textContent = t; m.hidden = !t; clearTimeout(nt); if (ms) nt = setTimeout(() => m.hidden = true, ms); }
 // ---- en ligne ----
 let ligne = null; const HUB = window.hub?.partie ? window.hub : null; // le Hub sait déjà qui joue ensemble : ni nom ni code à demander
