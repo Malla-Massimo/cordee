@@ -118,22 +118,28 @@ export function assis(sim, c, p, h) {
   const [a, b, y] = PLACES[c.kind][p.place] || [-1, 0, 1]; if (c.kind === 'train') { let k = 0; for (const w of W) if (Math.abs(w + a) < 1) k = w; wagon(c, k, Q2); const e = a + k, tx = Q2.tx, tz = Q2.tz; Q2.x += tx * e - tz * b; Q2.z += tz * e + tx * b; Q2.y += y + Q2.p * e; } else { piste(c.course.P, c.s, c.u, c.h + y, Q2); const f = Math.cos(c.phi), g = Math.sin(c.phi), tx = Q2.tx * f - Q2.tz * g, tz = Q2.tz * f + Q2.tx * g; Q2.x += tx * a - tz * b; Q2.z += tz * a + tx * b; Q2.y += Q2.p * f * a; Q2.tx = tx; Q2.tz = tz; } if (h > 0) { p.vx = c.vx; p.vz = c.vz; p.vy = 0; }
   p.x = Q2.x; p.y = Q2.y; p.z = Q2.z; p.yaw = Math.atan2(Q2.tx, Q2.tz); p.ground = .034; p.col = null; p.coyote = 0; p.k = c.route;
 }
-// Le trampoline géant ne vise rien : la toile se tend au premier saut, et quand elle se détend, ceux qui ont sauté avec partent
-// chacun dans la direction que tiennent leurs touches. Qui n'a pas sauté, ou part de travers, retient les autres par la chaîne.
+// Le trampoline géant ne vise rien et n'attend personne : dès que quelqu'un retombe dessus (ou y appuie sur Espace), la toile
+// se creuse, puis lance tous ceux qui ont sauté avec lui, chacun dans la direction de ses touches. Les autres les retiennent par la chaîne.
 function trampoline(sim, c, h) {
   const P = sim.players, L = c.lance; if (c.v === 1) { c.s = Math.max(0, c.s - h * 1.4); if (c.s <= 0) c.v = 0; }
-  for (const p of P) { if (!(p.ground > 0 && p.col === c) || p.par >= 0 || p.ko > 0 || p.sonne > 0) { p.arme = 0; continue; } if (p.in.jump && !p.jumpHeld && c.v !== 1) { p.arme = 1; if (!c.v) { c.v = 2; c.w8 = 0; } } }
+  for (const p of P) { if (!(p.ground > 0 && p.col === c) || p.par >= 0 || p.ko > 0 || p.sonne > 0) { p.arme = 0; if (!(p.ground > 0 && p.col === c)) p.toile = 0; continue; } const neuf = !p.toile; p.toile = 1; if (neuf || p.in.jump && !p.jumpHeld) { p.arme = 1; if (c.v !== 2) { c.v = 2; c.w8 = 0; } } }
   if (c.v !== 2) return; c.w8 += h; c.s = Math.min(1, c.w8 / L.att); if (c.w8 < L.att) return;
   c.v = 1; c.s = 1; c.w8 = 0; const g = 20 * (c.g || 1), A = L.arr, H = A.y + A.hy - c.y - c.hy, v = Math.sqrt(2 * g * (H + L.mg)), T = (v + Math.sqrt(v * v - 2 * g * H)) / g;
-  for (const p of P) if (p.arme > 0) { const m = Math.hypot(p.in.x, p.in.z) || 1, k = m > .1 ? Math.hypot(A.x - p.x, A.z - p.z) / T / m : 0; Object.assign(p, { arme: 0, vx: p.in.x * k, vz: p.in.z * k, vy: v, envol: T + .4, ground: 0, col: null, grab: null, coyote: 0, pend: 0, elan: 0, pose: 0, g: c.g || 1, k: c.route, voie: null, dit: 'envol' }); }
+  for (const p of P) if (p.arme > 0) { const m = Math.hypot(p.in.x, p.in.z) || 1, k = m > .1 ? Math.hypot(A.x - p.x, A.z - p.z) / T / m : 0; Object.assign(p, { arme: 0, toile: 0, vx: p.in.x * k, vz: p.in.z * k, vy: v, envol: T + .4, ground: 0, col: null, grab: null, coyote: 0, pend: 0, elan: 0, pose: 0, g: c.g || 1, k: c.route, voie: null, dit: 'envol' }); }
 }
-// Le canon part quand toute la cordée est dedans, et vise le palier d'arrivée.
+// Le canon : on tombe dans le fût, on vise avec les touches de direction, et Espace fait feu. v : 0 vide, 2 on vise, 1 il vient de tirer.
+// Pendant la visée, c.s est la distance visée (part de L.R) et c.w8 sa direction.
+export const cible = c => { const d = c.s * c.lance.R; return [c.x + Math.cos(c.w8) * d, c.z + Math.sin(c.w8) * d]; };
 export function propulser(sim, c, h) {
-  if (c.kind === 'catapulte') return trampoline(sim, c, h); const P = sim.players, L = c.lance; if (c.v === 1) { c.s = Math.max(0, c.s - h * 1.4); if (c.s <= 0) c.v = 0; return; }
-  let n = 0, tot = 0; for (const p of P) { if (p.par >= 0) continue; const sur = p.ground > 0 && p.col === c; if (!(p.ko > 0)) { tot++; if (sur) n++; } }
-  c.w8 = n ? c.w8 + h : 0; if (!n || !(n >= tot && c.w8 > L.att || c.w8 > 14)) return;
-  c.v = 1; c.s = 1; c.w8 = 0; const g = 20 * (c.g || 1), A = L.arr, H = A.y + A.hy - (c.y + c.hy), v = Math.sqrt(2 * g * (H + L.mg)), T = (v + Math.sqrt(v * v - 2 * g * H)) / g; let i = 0;
-  for (const p of P) if (p.par < 0 && Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) < 11) { const q = place(A, i++, P.length); lancer(p, ...q, T, g); p.g = c.g || 1; p.k = c.route; p.voie = null; p.dit = 'envol'; }
+  if (c.kind === 'catapulte') return trampoline(sim, c, h); const P = sim.players, L = c.lance, A = L.arr; if (c.v === 1) { c.s = Math.max(0, c.s - h * 1.4); if (c.s <= 0) c.v = c.w8 = 0; return; }
+  for (const p of P) if (p.siege < 0 && p.par < 0 && !(p.vol > 0) && !(p.ko > 0) && p.ground > 0 && p.col === c && Math.hypot(p.x - c.x, p.z - c.z) < 1.7) { asseoir(sim, p, c); p.feu = 1; if (c.v === 0) { c.v = 2; c.w8 = Math.atan2(A.z - c.z, A.x - c.x) + (c.i % 2 ? 2 : -2); c.s = .4; } }
+  const B = P.filter(p => p.siege === c.i); if (!B.length) { c.v = c.s = c.w8 = 0; return; }
+  let x = 0, z = 0, feu = false; const M = B.filter(p => !p.robot); for (const p of M.length ? M : B) { x += p.in.x; z += p.in.z; if (p.in.jump && !p.feu) feu = true; } for (const p of B) { p.feu = p.in.jump ? 1 : 0; p.tC = (p.tC || 0) + h; } // tous ceux qui sont dedans visent ensemble
+  const m = Math.hypot(x, z); if (m > .1) { const f = Math.min(1, m) / m * 7.5 * h, q = cible(c), a = q[0] - c.x + x * f, b = q[1] - c.z + z * f; c.s = Math.min(1, Math.hypot(a, b) / L.R); c.w8 = Math.atan2(b, a); }
+  const q = cible(c), a = Math.cos(c.w8) * c.s, b = Math.sin(c.w8) * c.s; for (const p of B) { const n = p.place, r = n ? .72 : 0, t = n * 2.4; p.x = c.x + a * .45 + Math.cos(t) * r; p.z = c.z + b * .45 + Math.sin(t) * r; p.y = c.y + c.hy + 1 + (n % 2) * .12; p.vx = p.vy = p.vz = 0; p.yaw = Math.atan2(a, b); p.ground = .034; p.col = null; p.coyote = 0; p.k = c.route; p.voie = c.voie || null; }
+  if (!feu || sim.client) return;
+  c.v = 1; c.s = 1; const g = 20 * (c.g || 1), H = A.y + A.hy - (c.y + c.hy), v = Math.sqrt(2 * g * (H + L.mg)), T = (v + Math.sqrt(v * v - 2 * g * H)) / g;
+  for (const p of B) { const i = p.place, l = Math.min(4, B.length), u = (i % 4 - (l - 1) / 2) * 1.1, w = B.length > 4 ? ((i / 4 | 0) - .5) * 1.4 : 0; lancer(p, q[0] + A.m[2] * u + A.m[0] * w, A.y + A.hy + .05, q[1] + A.m[8] * u + A.m[6] * w, T, g); p.g = c.g || 1; p.k = c.route; p.voie = null; p.dit = 'envol'; }
 }
 // Bélier : sort d'un coup quand on coupe son laser, puis se replie.
 export function belier(sim, c, h) {
@@ -145,16 +151,18 @@ export function lasers(sim) {
     for (const c of p.near) if (c.laser) { const dx = p.x - c.x, dz = p.z - c.z, m = c.m; if (Math.abs(dx * m[0] + dz * m[6]) < .3 && Math.abs(dx * m[2] + dz * m[8]) < c.hz && c.y > p.y - .02 && c.y < p.y + 1.5) { const b = sim.cols[c.i + 1]; c.coupe = sim.t; if (b.v === 0) { b.v = 1; b.w8 = 0; p.dit = 'laser'; } } } }
 }
 
+export const tenue = n => 1 + .55 * n; // une planche fendue tient plus longtemps quand la cordée est longue
 // Mécaniques qui répondent au poids et aux pas : bascule, cages à contrepoids, planches qui lâchent.
 export function rouages(sim, c, h) {
   const P = sim.players, dessus = c => P.filter(p => p.par < 0 && p.ground > 0 && p.col === c), y = c.y;
   if (c.balance) { const L = dessus(c); if (c.ux == null) { c.ux = Math.cos(c.yaw); c.uz = -Math.sin(c.yaw); } let q = 0; for (const p of L) q += (p.x - c.x) * c.ux + (p.z - c.z) * c.uz;
     c.v += (L.length ? -q * 1.15 / (1 + L.length * .5) : (.22 - c.s) * 3) * h; c.v -= c.v * 2.2 * h; c.v = cl(c.v, -.8, .8); c.s += c.v * h; if (Math.abs(c.s) > .27) { c.s = Math.sign(c.s) * .27; c.v = 0; }
     const a = Math.cos(c.s), b = Math.sin(c.s), C = Math.cos(c.yaw), S = Math.sin(c.yaw), m = c.m; m[0] = C * a; m[1] = -C * b; m[2] = S; m[3] = b; m[4] = a; m[5] = 0; m[6] = -S * a; m[7] = S * b; m[8] = C; c.wl = c.v; return; }
-  if (c.duo) { const B = c.duo, a = dessus(c).length, b = dessus(B).length, t = cl((a - b) * .7, -1, 1); c.v += ((t - c.s) * 7 - c.v * 3.2) * h; c.s = cl(c.s + c.v * h, -1, 1); if (!a && !b && Math.abs(c.s) + Math.abs(c.v) < .004) c.s = c.v = 0;
+  if (c.duo) { const B = c.duo, a = dessus(c).length, b = dessus(B).length; let t = cl((a - b) * .7, -1, 1); // arrivées en bout de course, les cages reviennent au milieu au bout de trois secondes : nouvel essai
+    if (c.w8 > 3) { t = 0; c.w8 += h; if (c.w8 > 5.4) c.w8 = 0; } else c.w8 = Math.abs(c.s) > .6 ? c.w8 + h : 0; c.v += ((t - c.s) * 3.4 - c.v * 2.6) * h; c.s = cl(c.s + c.v * h, -1, 1); if (!a && !b && Math.abs(c.s) + Math.abs(c.v) < .004) c.s = c.v = c.w8 = 0;
     const yb = B.y; c.y = c.y0 - c.mv.y * c.s; B.y = B.y0 + c.mv.y * c.s; c.vy = (c.y - y) / h; B.vy = (B.y - yb) / h; for (const q of [c, B]) if (Math.abs(q.vy) > 20) q.vy = 0; return; }
   // planche : elle tremble dès qu'on marche dessus, lâche, puis se remet en place
   if (c.v === 0) { if (dessus(c).length) { c.v = 1; c.w8 = 0; } return; }
-  c.w8 += h; if (c.v === 1) { if (c.w8 > 1.6) { c.v = 2; c.w8 = 0; } } else { c.s = Math.min(14, 9 * c.w8 * c.w8); if (c.w8 > 2.2) { c.v = c.s = c.w8 = 0; } }
+  c.w8 += h; if (c.v === 1) { if (c.w8 > tenue(P.length)) { c.v = 2; c.w8 = 0; } } else { c.s = Math.min(14, 9 * c.w8 * c.w8); if (c.w8 > 2.2) { c.v = c.s = c.w8 = 0; } }
   c.y = c.y0 - c.s; c.vy = c.v === 2 ? Math.max(-18, (c.y - y) / h) : 0; if (c.vy > 0) c.vy = 0;
 }

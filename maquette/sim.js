@@ -1,7 +1,7 @@
 // Physique de la cordée. Aucun accès à l'écran ici : ce fichier tournera tel quel sur le serveur.
 // Masse d'un joueur = 1, donc une force se lit comme une accélération (m/s²).
-import { rouler, propulser, belier, lasers, embarque, pilote, volant, piste, rouages, libre, VOIES } from './engins.js';
-import { danser, pieges, taper, sur, robotDanse, robotGrille } from './defis.js';
+import { rouler, propulser, belier, lasers, embarque, pilote, volant, piste, rouages, libre, VOIES, cible, tenue } from './engins.js';
+import { danser, pieges, taper, sur, robotDanse, robotGrille, libreDans } from './defis.js';
 import { arene, cogner, robotFin } from './finale.js';
 export const COUP = .55, TOUCHE = .39; // un coup de batte : sa durée, et ce qu'il en reste quand la batte passe devant
 export const K = {
@@ -66,14 +66,14 @@ function ou(m, t, o) {
   else { const s = Math.sin(t * 6.283 / m.T + (m.ph || 0)); o[0] = m.x * s; o[1] = m.y * s; o[2] = m.z * s; }
 }
 const SU = {}, mat2 = (m, a) => { const c = Math.cos(a), s = Math.sin(a); m[0] = c; m[1] = 0; m[2] = s; m[3] = 0; m[4] = 1; m[5] = 0; m[6] = -s; m[7] = 0; m[8] = c; };
-const O1 = [0, 0, 0, 0], O2 = [0, 0, 0, 0], AILLEURS = new Set(['port', 'duo', 'tombe', 'bascule', 'danse', 'roue']); // ceux-là avancent selon ce que font les joueurs
+const O1 = [0, 0, 0, 0], O2 = [0, 0, 0, 0], AILLEURS = new Set(['port', 'duo', 'tombe', 'bascule', 'danse']); // ceux-là avancent selon ce que font les joueurs
 
 export class Sim {
   constructor(cols, n, spawn, lmax = 5, level = null, garder = false) {
     this.level = level;
     this.cols = cols; this.lmax = lmax; this.t = 0; this.players = []; this.links = [];
     cols.forEach((c, i) => { c.i = i; c.br = c.t === 's' ? c.r : c.t === 'c' ? Math.hypot(c.r, c.hy) : Math.hypot(c.hx, c.hy, c.hz); c.x0 ??= c.x; c.y0 ??= c.y; c.z0 ??= c.z; if (!garder || c.s == null) { c.x = c.x0; c.y = c.y0; c.z = c.z0; } c.vx = c.vy = c.vz = 0; });
-    this.mob = cols.filter(c => c.mv); this.mobs = this.mob; this.geants = cols.filter(c => c.geante); this.ports = cols.filter(c => c.mv?.f === 'port'); this.courses = cols.filter(c => c.course); this.lances = cols.filter(c => c.lance); this.beliers = cols.filter(c => c.kind === 'belier'); this.meca = cols.filter(c => c.balance || c.duo || c.fragile); this.danses = cols.filter(c => c.danse); this.manege = cols.filter(c => c.roue); this.etats = [...this.danses, ...this.manege, ...this.geants, ...this.ports, ...this.courses, ...this.lances, ...this.beliers, ...this.meca]; if (!garder) this.etats.forEach(c => { c.s = c.v = c.w8 = c.a = 0; c.sd = -1; if (c.course) Object.assign(c, { u: 0, ln: 0, vs: 0, vu: 0, h: 0, vh: 0, cp: 0, abri: 0, choc: 0, phi: 0, st: 0 }); }); this.battes = new Map(); this.cases = new Map(); // solides rangés par tranche de 8 m de haut
+    this.mob = cols.filter(c => c.mv); this.mobs = this.mob; this.geants = cols.filter(c => c.geante); this.ports = cols.filter(c => c.mv?.f === 'port'); this.courses = cols.filter(c => c.course); this.lances = cols.filter(c => c.lance); this.beliers = cols.filter(c => c.kind === 'belier'); this.meca = cols.filter(c => c.balance || c.duo || c.fragile); this.danses = cols.filter(c => c.danse); this.etats = [...this.danses, ...this.geants, ...this.ports, ...this.courses, ...this.lances, ...this.beliers, ...this.meca]; if (!garder) this.etats.forEach(c => { c.s = c.v = c.w8 = c.a = 0; c.sd = -1; if (c.course) Object.assign(c, { u: 0, ln: 0, vs: 0, vu: 0, h: 0, vh: 0, cp: 0, abri: 0, choc: 0, phi: 0, st: 0 }); }); this.battes = new Map(); this.cases = new Map(); // solides rangés par tranche de 8 m de haut
     for (const c of cols) { if (c.course) continue; const h = Math.min(c.br, c.t === 'c' && !c.couche ? c.hy : c.br) + 3.5, b = c.mv?.bas ?? (c.mv ? -Math.abs(c.mv.y) : 0), t = c.souffle ?? c.mv?.haut ?? (c.mv ? Math.abs(c.mv.y) : 0); for (let k = Math.floor((c.y + b - h) / 8); k <= Math.floor((c.y + t + h) / 8); k++) { if (!this.cases.has(k)) this.cases.set(k, []); this.cases.get(k).push(c); } }
     for (let i = 0; i < n; i++) {
       const s = spawn(i, n);
@@ -89,23 +89,14 @@ export class Sim {
   roues(h) {
     for (const c of this.geants) { let n = 0, o = 0; for (const p of this.players) if (p.ground > 0 && p.col === c) { n++; o += (p.x - c.x) * c.ux + (p.z - c.z) * c.uz; }
       c.w8 = n || c.s <= 0 ? 0 : Math.min(3, c.w8 + h); // vide depuis 3 s, il revient chercher la cordée
-      if (!n && c.s <= 0 && c.v <= 0) { c.s = c.v = 0; } else { const q = n ? o / n : 0, e = Math.sign(q) * Math.max(0, Math.abs(q) - .18); c.v += ((n ? cl(e, -1.2, 1.2) * 5.5 : c.w8 >= 3 ? -2 : 0) - c.v * (n ? .9 : 1.4)) * h; c.v = cl(c.v, -2.8, 2.8); c.s += c.v * h; if (c.s < 0 || c.s > c.L) { c.s = cl(c.s, 0, c.L); c.v = 0; } }
+      if (!n && c.s <= 0 && c.v <= 0) { c.s = c.v = 0; } else { const q = n ? o / n : 0, e = Math.sign(q) * Math.max(0, Math.abs(q) - .18); c.v += ((n ? cl(e, -1.2, 1.2) * 5.5 : c.w8 >= 3 ? -2 : 0) - c.v * (n ? .9 : 1.4)) * h; c.v = cl(c.v, -3.4, 3.4); c.s += c.v * h; if (c.s < 0 || c.s > c.L) { c.s = cl(c.s, 0, c.L); c.v = 0; } }
       c.x = c.x0 + c.ux * c.s; c.y = c.y0 + c.uy * c.s; c.z = c.z0 + c.uz * c.s; c.vx = c.ux * c.v; c.vy = c.uy * c.v; c.vz = c.uz * c.v; c.tx = c.vx * ROULE; c.tz = c.vz * ROULE; }
-  }
-  // La grande roue : v = 0 attend toute la cordée dans la nacelle du bas, 1 fait un demi-tour, 2 laisse descendre en haut.
-  tourner(h) {
-    const P = this.players, tot = P.filter(p => p.par < 0 && !(p.ko > 0)).length;
-    for (const c of this.manege) { const m = c.mv, D = m.w * 3.14159265, but = D * Math.ceil(c.s / D - 1e-6); let n = 0; for (const p of P) if (p.par < 0 && p.ground > 0 && p.col?.mv === m || p.ground > 0 && c.G.includes(p.col)) n++;
-      if (c.v === 0) { c.vs = 0; c.w8 = n ? c.w8 + h : 0; if (n && (n >= tot && c.w8 > .7 || c.w8 > 14)) { c.v = 1; c.w8 = 0; c.a = but < c.s + 1 ? but + D : but; } }
-      else if (c.v === 1) { if (!(c.a >= c.s && c.a - c.s < D + 1)) c.a = but; const d = c.a - c.s; c.vs = Math.min(m.V, (c.vs || 0) + 3 * h, Math.sqrt(6 * Math.max(0, d)) + .15); c.s += c.vs * h; if (c.s >= c.a - .01) { c.s = c.a; c.vs = 0; c.v = 2; c.w8 = 0; } }
-      else { c.w8 = n ? 0 : c.w8 + h; if (c.w8 > 1.5) { c.v = 0; c.w8 = 0; if (c.s > D * 2 - .1) { c.s -= D * 2; } } }
-      if (c.sd === c.s && !c.G[1].vy && !c.G[1].vx) continue; c.sd = c.s; c.G.forEach((q, j) => { const a = c.s / m.w + j * 6.28318531 / m.n, z = -m.w * Math.sin(a), x = q.x, y = q.y, w = q.z; q.x = q.x0 + m.x * z; q.y = q.y0 - m.w * Math.cos(a); q.z = q.z0 + m.z * z; q.vx = (q.x - x) / h; q.vy = (q.y - y) / h; q.vz = (q.z - w) / h; if (Math.hypot(q.vx, q.vy, q.vz) > 20) q.vx = q.vy = q.vz = 0; }); }
   }
   // Drone, tyrolienne : v = 0 attend la cordée, 1 avance, 2 attend qu'on lâche, 3 revient.
   porter(h) {
     const P = this.players, tot = P.filter(p => p.par < 0 && !(p.ko > 0)).length;
     for (const c of this.ports) { const m = c.mv; let n = 0; for (const p of P) if (p.par < 0 && (p.grab?.c === c || c.monte && p.ground > 0 && p.col === c)) n++; const x = c.x, y = c.y, z = c.z;
-      if (c.v === 0) { c.w8 = n ? c.w8 + h : 0; if (n && (n >= tot && c.w8 > 1 || c.w8 > 18)) { c.v = 1; c.w8 = 0; } }
+      if (c.v === 0) { c.w8 = n ? c.w8 + h : 0; if (n && (n >= tot && c.w8 > .8 || c.w8 > 18)) { c.v = 1; c.w8 = 0; } }
       else if (c.v === 1) { c.s += h / m.V; if (c.s >= 1) { c.s = 1; c.v = 2; c.w8 = 0; } }
       else if (c.v === 2) { c.w8 = n ? 0 : c.w8 + h; if (c.w8 > 3) { c.v = 3; c.w8 = 0; } }
       else { c.s -= h / m.V; if (c.s <= 0) { c.s = 0; c.v = 0; } }
@@ -141,7 +132,7 @@ export class Sim {
     }
   }
   sub(h) {
-    this.t += h; this.move(); this.roues(h); this.porter(h); this.tourner(h); const Yp = this.players, pres = c => Yp.some(p => Math.abs(p.y - (c.y0 ?? c.y)) < 45);
+    this.t += h; this.move(); this.roues(h); this.porter(h); const Yp = this.players, pres = c => Yp.some(p => Math.abs(p.y - (c.y0 ?? c.y)) < 45);
     for (const c of this.courses) if (c.v || pres(c)) rouler(this, c, h); for (const c of this.lances) if (c.v || pres(c)) propulser(this, c, h); for (const c of this.beliers) if (c.v) belier(this, c, h); for (const c of this.meca) if (c.s || c.v || c.balance || pres(c)) rouages(this, c, h); lasers(this); for (const c of this.danses) if (c.v || pres(c)) danser(this, c, h); pieges(this);
     const P = this.players, cons = [];
     for (const p of P) { // 1. forces propres
@@ -355,13 +346,18 @@ export function brain(sim, i, lead, route) {
   if (c.tronc && !I.haul && p.col?.tronc) { const d = p.col, w = (p.x - d.x) * d.sx + (p.z - d.z) * d.sz, v = cl(-w * 1.3 - d.sens / K.V_MARCHE, -.9, .9), a = I.x * d.sz - I.z * d.sx, A = a * .75; I.x = d.sz * A + d.sx * v; I.z = -d.sx * A + d.sz * v; I.run = false; } // le tronc tourne : marcher en crabe pour rester dessus
   if (c.kind === 'tuyau' && p.col === c && !I.haul) { const w = (p.x - c.x) * c.m[0] + (p.z - c.z) * c.m[6], a = I.x * c.m[1] + I.z * c.m[7], v = cl(-w * 3, -.7, .7); I.x = c.m[1] * a + c.m[0] * v; I.z = c.m[7] * a + c.m[6] * v; } // rester sur l'arête du tuyau
   if (c.rouage && Math.hypot(I.x, I.z) < .15 && !I.haul && !I.jump) { const u = (p.x - c.x) * c.m[0] + (p.z - c.z) * c.m[6], v = cl(-u * 1.4 - c.sens / K.V_MARCHE, -1, 1); I.x = c.m[0] * v; I.z = c.m[6] * v; I.jump = p.y < c.y + c.r - .4 && (sim.t * 60 | 0) % 20 < 4; } // marcher contre l'engrenage pour rester en haut
-  if (c.kind === 'pente' && !I.haul && Math.hypot(I.x, I.z) > .1) { const w = (p.x - c.x) * c.m[2] + (p.z - c.z) * c.m[8]; I.x = c.m[0] - c.m[2] * cl(w, -1, 1); I.z = c.m[6] - c.m[8] * cl(w, -1, 1); const n = Math.hypot(I.x, I.z); I.x /= n; I.z /= n; }
+  if (c.kind === 'broyeur' && p.col === c && !I.haul) { const f = -c.sens / (I.run ? K.V_COURSE : K.V_MARCHE); I.x += c.m[0] * f; I.z += c.m[6] * f; const n = Math.hypot(I.x, I.z); if (n > 1) { I.x /= n; I.z /= n; } } // contre le tapis roulant
+  if (c.balles && p.col === c && !I.haul && Math.hypot(I.x, I.z) > .1) { // choisir le couloir le plus libre parmi ceux où aucune boule n'arrive
+    const L = q => [(q.x - c.x) * c.m[0] + (q.y - c.y) * c.m[3] + (q.z - c.z) * c.m[6], (q.x - c.x) * c.m[2] + (q.z - c.z) * c.m[8]], [l, w] = L(p); let b = 0, bd = 1e9; for (let z = -2.4; z < 2.5; z += .4) { let n = Math.abs(z - w) * .5 + Math.abs(z) * .1; for (const o of c.balles) { const [u, v] = L(o), d = u - l; if (d < -1.2 || d > 9 || o.y < c.y - 3) continue; const g = o.r + .5 - Math.abs(z - v); if (g > 0) n += (3 + g * 3) * (1.3 - d / 10); if ((v - w) * (v - z) < 0 && d < 2.5) n += 6; } if (n < bd) { bd = n; b = z; } }
+    const v = cl((b - w) * 2.5, -1, 1), a = Math.abs(b - w) > .7 && c.balles.some(o => { const d = L(o)[0] - l; return d > 0 && d < 3.5 && Math.abs(L(o)[1] - w) < o.r + .5; }) ? 0 : 1; I.x = c.m[0] * a + c.m[2] * v; I.z = c.m[6] * a + c.m[8] * v; const n = Math.hypot(I.x, I.z) || 1; if (n > 1) { I.x /= n; I.z /= n; } I.run = true; }
+  else if (c.kind === 'pente' && !I.haul && Math.hypot(I.x, I.z) > .1) { const w = (p.x - c.x) * c.m[2] + (p.z - c.z) * c.m[8]; I.x = c.m[0] - c.m[2] * cl(w, -1, 1); I.z = c.m[6] - c.m[8] * cl(w, -1, 1); const n = Math.hypot(I.x, I.z); I.x /= n; I.z /= n; }
 }
 // Traverser une épreuve posée sur un long couloir : renvoie faux quand on est au bout.
 function defiler(sim, p, c, nb, go) {
   const I = p.in, t = sim.t, L = q => (q.x - c.x) * c.m[0] + (q.z - c.z) * c.m[6], l = L(p), w = (p.x - c.x) * c.m[2] + (p.z - c.z) * c.m[8], W = (a, b, m = 1) => go(c.x + c.m[0] * a + c.m[2] * b, c.z + c.m[6] * a + c.m[8] * b, m), fin = c.hx - 1.3; if (l > fin || !c.jalons && nb.some(q => rank(q) > rank(p))) return false; // au bout, ou un voisin est déjà passé : on le rejoint
   if (nb.some(q => q.siege < 0 && !(L(q) > l - 2.6) && Math.hypot(q.x - p.x, q.z - p.z) > Math.min(3.3, sim.lmax - 1.5))) return true; // attendre celui de derrière
   const bouge = v => { if (v) W(l + v, cl(w, -c.hz + .8, c.hz - .8)); return true; };
+  if (c.portes) for (const [x, g] of c.portes) { const d = x - l; if (d < .15 || d > 1.3 || Math.abs((g.x - p.x) * c.m[2] + (g.z - p.z) * c.m[8]) > 1.6) continue; if (libreDans(g, t) < .5) { if (d < .7) bouge(-.7); return true; } }
   if (c.jalons) { const j = c.jalons.find(j => j[0] > l + .25 && !(j[0] - l < .9 && Math.abs(j[1] - w) < .3 && false)); if (j) { const pr = c.jalons.filter(q => q[0] <= l + .25).at(-1), mur = c.jalons.indexOf(j) % 2 === 1; W(mur ? j[0] + .2 : j[0] + .1, j[1]); if (mur && Math.abs(w - j[1]) > .55) W(Math.min(l, j[0] - 1.5), j[1]); if (tick8(sim)) I.jump = Math.hypot(p.vx, p.vz) < .6 && !mur; if (!(c.lasers && c.lasers[0][0] - l < 1.6)) return true; } }
   if (c.lasers) for (const [x, b] of c.lasers) { const d = x - l; if (d < -.3 || d > 1.7) continue; const y = b ? 1.3 + Math.sin(t * 6.283 / 4.4 + lp(sim, c, x)) * .85 : .5, v = b ? Math.cos(t * 6.283 / 4.4 + lp(sim, c, x)) : 0;
     if (y < .85 && v <= .55 || !b) { if (d < .4 && p.ground > 0) return bouge(-1); W(l + 2.5, 0 * w + cl(w, -1.6, 1.6)); I.run = true; I.jump = d < 1.45 && d > .5; return true; } if (y > 1.72 && v > -.2) { W(l + 2.5, cl(w, -1.6, 1.6)); I.run = true; return true; } return d < 1.2 ? bouge(-.7) : true; }
@@ -386,14 +382,14 @@ function aPied(sim, p, c, nb, go, nxt) {
 }
 // Au volant ou dans un wagon.
 function rouler_(sim, p) {
-  const c = sim.cols[p.siege], I = p.in, C = c.course; if (c.danse) return robotDanse(sim, p, c); if (c.v !== 1) return; if (c.kind === 'voiture') { const r = volant(c, sim.t), hx = Math.sin(c.cap), hz = Math.cos(c.cap); I.x = hx * r.av - hz * r.la; I.z = hz * r.av + hx * r.la; const m = Math.max(1, Math.hypot(I.x, I.z)); I.x /= m; I.z /= m; return; }
+  const c = sim.cols[p.siege], I = p.in, C = c.course; if (c.danse) return robotDanse(sim, p, c); if (c.lance) { const A = c.lance.arr, q = cible(c), x = A.x - q[0], z = A.z - q[1], d = Math.hypot(x, z), tous = sim.players.every(o => o.siege === c.i || o.ko > 0 || o.par >= 0); if (d > .35) { const f = Math.min(1, d); I.x = x / d * f; I.z = z / d * f; } else I.jump = (tous || p.tC > 9) && (sim.t * 60 | 0) % 20 < 4; return; } if (c.v !== 1) return; if (c.kind === 'voiture') { const r = volant(c, sim.t), hx = Math.sin(c.cap), hz = Math.cos(c.cap); I.x = hx * r.av - hz * r.la; I.z = hz * r.av + hx * r.la; const m = Math.max(1, Math.hypot(I.x, I.z)); I.x /= m; I.z /= m; return; }
   const r = pilote(c, sim.t), q = piste(C.P, c.s, 0, 0, {}), la = c.kind === 'train' ? Math.sign(r.ln - c.ln) : cl((r.u - c.u) * 1.1, -1, 1), av = c.kind === 'train' ? 0 : r.av; I.x = q.tx * av - q.tz * la; I.z = q.tz * av + q.tx * la; const m = Math.hypot(I.x, I.z); if (m > 1) { I.x /= m; I.z /= m; } I.jump = r.saut;
 }
 const cur0 = r => r?.c;
 const reel = (r, p) => { if (r.vif) return { c: r.c, top: r.c.y + r.c.hy }; if (!r.groupe) return r; if (r.boucle) return cabine(r, p); let b = r.groupe[0], bd = 1e9; if (p.ground > 0 && r.groupe.includes(p.col)) b = p.col; else for (const c of r.groupe) { const d = (c.x + c.vx * .35 - p.x) ** 2 + (c.z + c.vz * .35 - p.z) ** 2; if (d < bd) { bd = d; b = c; } } return { c: b, top: r.top }; };
 // La nacelle à prendre : celle où l'on est, sinon la plus proche qui passe à la bonne hauteur.
 function cabine(r, p) {
-  const on = p.ground > 0; if (on && r.groupe.includes(p.col)) return { c: p.col, top: p.col.y + p.col.hy, loop: 1 }; let b = null, bd = 1e9; for (const c of r.groupe) { const x = c.x + c.vx * .4 - p.x, y = c.y + c.hy + c.vy * .4 - p.y, z = c.z + c.vz * .4 - p.z; if (on && (y < -1.1 || y > 1.35 || c.vy < -.4)) continue; const d = x * x + z * z + y * y * 1.5; if (d < bd) { bd = d; b = c; } }
+  const on = p.ground > 0; if (on && r.groupe.includes(p.col)) return { c: p.col, top: p.col.y + p.col.hy, loop: 1 }; let b = null, bd = 1e9; for (const c of r.groupe) { if (on && r.barres) { const z = (c.x - c.x0) * c.mv.x + (c.z - c.z0) * c.mv.z; if (z < -.4 || z > 3.6) continue; } const x = c.x + c.vx * .4 - p.x, y = c.y + c.hy + c.vy * .4 - p.y, z = c.z + c.vz * .4 - p.z; if (on && (y < -1.1 || y > 1.35 || c.vy < -.4)) continue; const d = x * x + z * z + y * y * 1.5; if (d < bd) { bd = d; b = c; } }
   return b && !(on && bd > (r.barres ? 26 : 19)) ? { c: b, top: b.y + b.hy, loop: 1 } : { c: r.c, top: r.top, attendre: 1, loop: 1 };
 }
 function penser(sim, i, lead, route) {
@@ -419,7 +415,7 @@ function penser(sim, i, lead, route) {
       if (nb.some(hang)) { I.haul = true; return; } const f = P[i + dir]; if (i !== lead && rank(f) <= k) { const q = near({ c: C }, { x: W.x, z: W.z }, 1.2); go(q[0] , q[1], .5); return; } if (i === lead && nb.some(q => rank(q) < k)) return; go(p.x + x, p.z + w); I.jump = d < 2.6 && tick % 20 < 6; return; } }
   if (cur0(route[k])?.fil && on) { const c = route[k].c, u = (p.x - c.x) * c.ax + (p.z - c.z) * c.az, w = -(p.x - c.x) * c.az + (p.z - c.z) * c.ax, b = i === lead ? 1 : rank(P[i + dir]) > k || (P[i + dir].x - c.x) * c.ax + (P[i + dir].z - c.z) * c.az > u + 1.3 || (P[i + dir].x - c.x) * c.ax + (P[i + dir].z - c.z) * c.az < u ? 1 : 0; if (nb.some(hang)) { I.haul = true; return; }
     if (i === lead && nb.some(q => rank(q) < k && Math.hypot(q.x - p.x, q.z - p.z) > 3.4)) return; if (u < c.hy - .15) { if (b || Math.abs(w) > .06) { const a = b * .7, l = cl(-w * 5, -.6, .6); I.x = c.ax * a - c.az * l; I.z = c.az * a + c.ax * l; } return; } }
-  const isL0 = i === lead, f = P[i + dir], isLead = i === lead, tgtK = isLead ? k + 1 : rank(f);
+  const isL0 = i === lead, f = P[i + dir], isLead = i === lead, tgtK = isLead || route[k + 1]?.barres && f.ground <= 0 && f.vy > -4 && rank(f) === k ? k + 1 : rank(f); // vers une nacelle qui passe, on saute avec celui de devant
   const nxt = reel(route[Math.min(route.length - 1, k + 1)], p), cur = reel(route[k], p);
   if (cur.c.course && aPied(sim, p, cur.c, nb, go, nxt)) return;
   if (nxt.c.course || cur.c.course && !on) { if (!on) { I.grab = true; } }
@@ -433,7 +429,7 @@ function penser(sim, i, lead, route) {
   if (!on && p.envol > 0) { const q = near(nxt, p, 1.4), T = Math.max(.2, p.envol - .4); const X = (q[0] - p.x) / T, Z = (q[1] - p.z) / T, x = X + (X - p.vx) * 2, z = Z + (Z - p.vz) * 2, d = Math.hypot(X - p.vx, Z - p.vz), l = Math.hypot(x, z) || 1; if (d > .25) { I.x = x / l; I.z = z / l; } I.grab = p.vy < 5; return; }
   if (!on) { // en l'air : viser la suite, s'agripper, remonter la chaîne si on pend
     I.grab = p.vy < 4; const T = sim.tension(i);
-    const low = p.y < cur.top - .6, aim = low && nxt.top - p.y > 3.4 ? cur : (p.y > cur.top - .4 || nxt.top - p.y < 3) ? nxt : cur;
+    const low = p.y < cur.top - .6, aim = low && nxt.top - p.y > 3.4 || cur.c.helice && p.vh && nb.some(q => rank(q) < k) ? cur : (p.y > cur.top - .4 || nxt.top - p.y < 3) ? nxt : cur;
     const q = near(aim, p, .7), av = aim.c.mv && aim === nxt ? .25 : 0; go(q[0] + aim.c.vx * av, q[1] + aim.c.vz * av); I.run = Math.hypot(q[0] - p.x, q[1] - p.z) > 1; if (T > (p.att % 900 < 600 ? 9 : 3) && p.y < cur.top - .5) { I.haul = true; I.x *= .4; I.z *= .4; } return;
   }
   const tire = q => { const o = P[2 * q.i - i]; return hang(q) && !(o && o.ground > 0 && Math.abs(o.i - lead) < Math.abs(i - lead) && rank(o) >= k && tick % 900 < 700); }; // à deux autour d'un équipier pendu, un seul tire : celui de devant
@@ -448,16 +444,20 @@ function penser(sim, i, lead, route) {
   if (nxt.c.danse && (nxt.c.v !== 0 || nxt.c.s > 0)) { tenir(null, .8); return; }
   if (cur.c.quai) { const [f, r] = trajet(cur.c.mv, sim.t); if (!(f > .98 && r > .25)) { tenir(f > .5 ? route[Math.min(route.length - 1, k + 1)].c : null, .8); return; } }
   if (cur.c.swing || nxt.c.swing) { const q = near(nxt, p, .5); if (Math.hypot(q[0] - p.x, q[1] - p.z) > 3.9 && (isLead || tgtK > k)) { const e = near(cur, { x: q[0], z: q[1] }, .5); if (Math.hypot(e[0] - p.x, e[1] - p.z) > .3) go(e[0], e[1], .8); return; } }
-  if (cur.loop && route[k].barres) { const c = cur.c; for (const b of route[k].barres) { const h = b.y - p.y; if (h < -.4 || h > 4.5 || Math.hypot(b.x - p.x, b.z - p.z) > 6) continue; const u = -b.cote * 1.5, a = ((p.i % 3) - 1) * .8; go(c.x + c.vx * .1 + c.m[2] * u + c.m[0] * a, c.z + c.vz * .1 + c.m[8] * u + c.m[6] * a); return; } if (route[k].c.v !== 2) { tenir(null, 1.1); return; } }
+  if (route[k].barres) { const c = cur.c; for (const b of route[k].barres) { const h = b.y - p.y; if (h < -.4 || h > 4.5 || Math.hypot(b.x - p.x, b.z - p.z) > 6) continue; const u = -b.cote * b.ec * 1.15, a = ((p.i % 3) - 1) * .8; go(c.x + c.vx * .1 + c.m[2] * u + c.m[0] * a, c.z + c.vz * .1 + c.m[8] * u + c.m[6] * a); return; } }
   if (cur.loop && !(cur.top > nxt.top - 1.35 && cur.top < nxt.top + 3)) { tenir(null, .8); return; }
   if (cur.c.cloture) { const c = cur.c, l = (p.x - c.x) * c.m[0] + (p.z - c.z) * c.m[6]; const f1 = isLead ? !nb.some(q => rank(q) < k) : tgtK > k || (f.x - c.x) * c.m[0] + (f.z - c.z) * c.m[6] > .3; if (l < .3 && f1) { const w = (p.x - c.x) * c.m[2] + (p.z - c.z) * c.m[8], v = cl(-w, -.3, .3) - Math.sign(w) * Math.max(0, Math.abs(w) - 1.5); I.x = c.m[0] + c.m[2] * v; I.z = c.m[6] + c.m[8] * v; const n = Math.hypot(I.x, I.z); I.x /= n; I.z /= n; I.jump = l > -1 && tick % 8 < 5; return; } }
   if (cur.c.defile && defiler(sim, p, cur.c, nb, go)) return;
-  if (cur.c.helice) { const c = cur.c, b = sim.cols[c.bras], a = Math.atan2(p.x - c.x, p.z - c.z), an = b.a + b.yaw + 1.5708, T = 3.1416, q = ((a - an) * Math.sign(b.mv.om) % T + T) % T / Math.abs(b.mv.om); if (q < .42 && q > .05 && Math.hypot(p.x - c.x, p.z - c.z) < 3.6) { I.jump = tick % 6 < 4; } p.vh = I.jump; }
+  if (cur.c.helice) { const c = cur.c, b = sim.cols[c.bras], a = Math.atan2(p.x - c.x, p.z - c.z), an = b.a + b.yaw + 1.5708, T = 3.1416, q = ((a - an) * Math.sign(b.mv.om) % T + T) % T / Math.abs(b.mv.om); if (q < .42 && q > .05 && Math.hypot(p.x - c.x, p.z - c.z) < 3.05) { I.jump = tick % 6 < 4; } p.vh = I.jump; }
   if (cur.c.pale) { const c = cur.c, b = c.pale, a = Math.atan2(p.x - c.x, p.z - c.z), an = b.a + b.mv.ph, T = 1.5708, q = ((a - an) * Math.sign(b.mv.om) % T + T) % T / Math.abs(b.mv.om), d = Math.hypot(p.x - c.x, p.z - c.z); if (q < .42 && q > .05 && d < 4.5) I.jump = tick % 6 < 4; if (d < 1.9) { const q = near(nxt, p, .6), x = q[0] - c.x, z = q[1] - c.z, m = Math.atan2(x, z) - a, s = Math.sin(m) >= 0 ? 1 : -1; go(p.x + Math.sin(a + s * .9) * 2, p.z + Math.cos(a + s * .9) * 2); return; } }
   if (cur.c.kind === 'catapulte') { // sauter tous ensemble, droit vers le palier
     const c = cur.c, a = p.i * 6.283 / P.length, r = P.length > 2 ? 1.7 : .6, x = c.x + Math.cos(a) * r - p.x, z = c.z + Math.sin(a) * r - p.z, d = Math.hypot(x, z), prets = P.every(q => q.ko > 0 || q.par >= 0 || q.col === c && Math.hypot(q.vx, q.vz) < .6), A = nxt.c; if (c.v !== 2 && d > .5) { go(p.x + x, p.z + z, .7); return; }
     if (c.v === 2 || isL0 && prets && c.v === 0) { const X = A.x - p.x, Z = A.z - p.z, D = Math.hypot(X, Z) || 1; I.x = X / D; I.z = Z / D; I.jump = !p.jumpHeld || p.arme > 0; } return; }
-  if (cur.c.lance) { const c = cur.c, a = p.i * 6.283 / P.length, r = P.length > 2 ? 1.7 : .6; if (Math.hypot(p.x - c.x, p.z - c.z) > r + .5) go(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r); return; }
+  if (cur.c.lance) { go(cur.c.x, cur.c.z); return; } // dans le fût
+  if (nxt.c.kind === 'catapulte') { // sur le palier d'avant : s'aligner au bord, et sauter dessus tous en même temps
+    const c = nxt.c, a = cur.c, x = c.x - a.x, z = c.z - a.z, d = Math.hypot(x, z), g8 = P.length > 4, u = g8 ? ((p.i >> 1) - (P.length - 1 >> 1) / 2) * 1.1 : (p.i - (P.length - 1) / 2) * .85, r8 = g8 ? p.i % 2 * .9 : 0, e = near(cur, { x: a.x + x / d * 9 - z / d * u, z: a.z + z / d * 9 + x / d * u }, .45 + r8), l = Math.hypot(e[0] - p.x, e[1] - p.z), prets = P.every(q => q.ko > 0 || q.par >= 0 || rank(q) === k && q.ground > 0 && Math.hypot(q.vx, q.vz) < .5 && Math.hypot(q.x - c.x, q.z - c.z) < c.r + (g8 ? 5 : 3.6));
+    if (P.some(q => q !== p && rank(q) >= k && (q.arme > 0 || q.ground <= 0 && q.vy > 2)) || isLead && prets && (l < .4 || (p.att8 = (p.att8 || 0) + 1) > 120) && sim.t % 2 < .3) { go(c.x - z / d * u, c.z + x / d * u); I.run = true; I.jump = true; return; }
+    if (l > .25) go(e[0], e[1], .7); return; }
   if (isLead) {
     if (k >= route.length - 1) return;
     const cl8 = cur.c.fragile ? () => true : cur.c.defile ? q => rank(q) > k || (q.x - cur.c.x) * cur.c.m[0] + (q.z - cur.c.z) * cur.c.m[6] > cur.c.hx - 2.2 : cur.c.cloture ? q => (q.x - cur.c.x) * cur.c.m[0] + (q.z - cur.c.z) * cur.c.m[6] > 0 : () => true, passe = !cur.c.cloture || cl8(p); // se regrouper avant de repartir
@@ -469,11 +469,11 @@ function penser(sim, i, lead, route) {
     if (tgtK <= k) { if (tgtK === k && d > 1.7) go(f.x, f.z, d > 3 ? 1 : .6); else if (tgtK < k && d > 2.5) { const e = near(cur, f, .6); go(e[0], e[1], .6); } else { const o = P[i - dir]; if (o && rank(o) < k) { const q = near(nxt, p, .7), e = near(cur, { x: q[0], z: q[1] }, 1); if (Math.hypot(e[0] - p.x, e[1] - p.z) > .8 && d > 1) go(e[0], e[1], .5); } } return; }
   }
   if (nxt.attendre) { tenir(nxt.c, .7); return; }
-  if (nxt.loop && route[k + 1]?.barres && route[k + 1].c.v !== 0) { tenir(nxt.c, .9); return; }
   if (nxt.loop && !rassembles() && isLead && !cur.loop) { tenir(nxt.c, .8); return; }
+  if (nxt.c.helice) { const c = nxt.c, b = sim.cols[c.bras], g = near(nxt, p, .5), T = 3.1416, q = ((Math.atan2(g[0] - c.x, g[1] - c.z) - b.a - b.yaw - 1.5708) * Math.sign(b.mv.om) % T + T) % T / Math.abs(b.mv.om); if (q > .3 && q < 1.25) { tenir(c, .5); return; } } // ne pas retomber sur la barre
   if (nxt.c.quai) { const [f, r] = trajet(nxt.c.mv, sim.t); if (!(f < .02 && r > .8) || isLead && (!rassembles() || r < 1.6)) { tenir(nxt.c, .8); return; } }
   if (nxt.c.pousse) { const [f, r] = trajet(nxt.c.pousse, sim.t); if (!(f < .02 && r > .75)) { tenir(nxt.c, .6); return; } }
-  if (nxt.c.fragile && nxt.c.v === 2 || nxt.c.fragile && nxt.c.v === 1 && nxt.c.w8 > .4) { tenir(nxt.c, .5); return; }
+  if (nxt.c.fragile && nxt.c.v === 2 || nxt.c.fragile && nxt.c.v === 1 && nxt.c.w8 > tenue(P.length) - 1) { tenir(nxt.c, .5); return; }
   if (nxt.c.entree) { const [x, z] = nxt.c.entree; if (Math.hypot(x - p.x, z - p.z) > .5) { go(x, z); return; } const q = near(nxt, p, .5); go(q[0], q[1], .75); I.jump = tick % 8 < 5; return; }
   if (nxt.c.course) { const q = embarque(nxt.c); go(q.x + q.tx * .4 - q.tz * ((p.i % 3) - 1) * .8, q.z + q.tz * .4 + q.tx * ((p.i % 3) - 1) * .8); return; }
   if (nxt.c.prise) { if (nxt.c.v !== 0 || nxt.c.s > 0) { const q = near(cur, p, 1.2); go(q[0], q[1], .5); return; } const q = near(nxt, p, .4), d = go(q[0], q[1], .6); I.jump = d < .8 && tick % 10 < 4; return; }

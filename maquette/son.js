@@ -5,7 +5,7 @@ import { composer } from './musiques.js';
 import { phase } from './defis.js';
 const cl = (v, a, b) => v < a ? a : v > b ? b : v, PORTEE = 34, VOIX = 26, NIVEAU = 1.3;
 const PAUSE = 24; // secondes de calme quand un air a été joué deux fois
-const TREUILS = new Set(['nacelle', 'asc', 'godet', 'cabine', 'cage']), COUPS = new Set(['piston', 'surgi', 'belier']);
+const TREUILS = new Set(['nacelle', 'asc', 'godet', 'cabine', 'cage']), COUPS = new Set(['piston', 'machoire', 'surgi', 'belier']);
 // Quand une action rapproche deux bruits identiques, on n'en garde qu'un.
 const REPOS = { tension: 2.2, maillon: .07, choc: .15, tole: .25, bonk: .3, zap: .25, cri: 1.5, chute: .3, verin: .12, alerte: .2, pics: .12, grille: .15 };
 
@@ -112,13 +112,13 @@ export class Son {
       if (c.v === 1 && c.vh > 5 && !(e.vh > 1)) this.jouer('ressort', o, .35, .7);
       if (c.v === 1) for (const q of c.course.obst) if (q.t === 'eol') { const d = Math.abs(q.s - c.s); if (d < 22) this.fond('helice', .5 * (1 - d / 22) ** 2 * k, .5, o); }
       e.v = c.v; e.s = c.s; e.choc = c.choc || 0; e.ln = c.ln; e.vh = c.vh; }
-    for (const c of sim.lances) { const e = this.suivi(c); if (c.v === 1 && e.v === 0) this.jouer(c.kind === 'canon' ? 'canon' : 'ressort', c, 1, c.kind === 'canon' ? 1 : .6); e.v = c.v; }
+    for (const c of sim.lances) { const e = this.suivi(c); if (c.v === 1 && e.v !== 1) this.jouer(c.kind === 'canon' ? 'canon' : 'ressort', c, 1, c.kind === 'canon' ? 1 : .6); e.v = c.v; }
     for (const c of sim.beliers) { const e = this.suivi(c); if (c.v === 1 && e.v === 0) { this.jouer('alarme', c, .5); this.jouer('verin', c, .7); } if (c.v === 1 && c.s >= 1 && e.s < 1) this.jouer('vlan', c, .7); e.v = c.v; e.s = c.s; }
     for (const c of sim.meca) if (c.fragile) { const e = this.suivi(c); if (c.v !== e.v) { if (c.v === 1) this.jouer('craque', c, .8); else if (c.v === 2) this.jouer('casse', c, .8); e.v = c.v; } }
     for (const c of sim.ports) { const v = c.v === 1 || c.v === 3; if (c.kind === 'drone') this.fond('drone', v ? .34 : .2, v ? 1.2 : 1, c); else if (v) this.fond('poulie', c.v === 1 ? .4 : .2, 1, c); }
     for (const c of sim.geants) if (Math.abs(c.v) > .15) this.fond('roule', cl(Math.abs(c.v) * .3, 0, .6), .7 + Math.abs(c.v) * .2, c);
     // Le rythme : un battement par temps, et une note qui monte à chaque touche réussie.
-    for (const c of sim.danses) { const e = this.suivi(c), D = c.danse, bord = moi.siege === c.i, o = bord ? null : c; if (c.v === 1) { const x = Math.floor((c.w8 - D.t0) / D.pas); if (x !== e.x && e.v === 1 && x >= -4 && x < D.seq.length) this.jouer(x < 0 ? 'tic' : 'toc', o, bord ? .5 : .3); e.x = x;
+    for (const c of sim.danses) { const e = this.suivi(c), D = c.danse, bord = moi.siege === c.i, o = bord ? null : c; if (c.v === 1) { const x = Math.floor((c.w8 - D.t0) / D.pas); if (x !== e.x && e.v === 1 && x >= -4 && x < D.n) this.jouer(x < 0 ? 'tic' : 'toc', o, bord ? .5 : .3); e.x = x;
         const G = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], b = moi.siege === c.i ? moi.bon : Math.max(-1, ...sim.players.filter(p => p.siege === c.i).map(p => p.bon)); if (b > e.bon && b >= 0) this.jouer('juste', o, .6, 2 ** (G[Math.min(b, 10)] / 12)); e.bon = b; }
       else if (e.v === 1 && c.v === 3) { this.jouer(c.s > .96 || (e.s > .96) ? 'bravo' : 'rate', o, .8); if (!(e.s > .96)) this.jouer('choc', o, .8); } e.v = c.v; e.s = c.s; }
   }
