@@ -22,9 +22,9 @@ export const LISTE = [
   ['Ça cogne', [
     ['helice', 'Hélice en cage', 'Saute au passage de la barre.'], ['broyeur', 'Broyeur', 'Saute les pales, ou va avec elles.'], ['surgit', 'Blocs qui surgissent', 'Ne reste pas sur les trappes.'], ['pistons', 'Pistons', 'Passe quand ils rentrent.'], ['laser', 'Lasers et gants', 'Couper un laser fait partir le gant.'], ['chicane', 'Chicane', 'Zigzague entre les cloisons.'], ['pendule', 'Pendules', 'Passe quand la masse s’éloigne.'], ['boules', 'Pente à boules', 'Évite les boules, elles t’emportent.'], ['pluie', 'Pluie de boules', 'Ne reste pas dessous.']]],
   ['Ça bouge', [
-    ['tyro', 'Tyrolienne à haies', 'E pour t’accrocher. Espace par-dessus chaque haie, en gardant E.'], ['balancoires', 'Conteneurs qui se balancent', 'Saute quand ils se rapprochent.'], ['suspendus', 'Blocs suspendus', 'Saute quand le bloc revient.'], ['grues', 'Plateaux de grue', 'Saute au bon moment.'], ['fleche', 'Grue qui tourne', 'Reste dessus jusqu’au quai suivant.'], ['anneaux', 'Anneaux qui tournent', 'Monte, traverse, redescends.'], ['granderoue', 'Grande roue', 'Monte en bas, saute en haut.'], ['godets', 'Chaîne de godets', 'Monte en bas, saute en haut.'], ['contrepoids', 'Cages à contrepoids', 'La plus lourde descend.'], ['navette', 'Navette', 'Montez tous, elle décolle.']]],
+    ['tyro', 'Tyrolienne à haies', 'E pour t’accrocher. Espace par-dessus chaque haie, en gardant E.'], ['balancoires', 'Conteneurs qui se balancent', 'Saute quand ils se rapprochent.'], ['suspendus', 'Blocs suspendus', 'Saute quand le bloc revient.'], ['grues', 'Plateaux de grue', 'Saute au bon moment.'], ['fleche', 'Grue qui tourne', 'Reste dessus jusqu’au quai suivant.'], ['anneaux', 'Anneaux qui tournent', 'Monte, traverse, redescends.'], ['godets', 'Chaîne de godets', 'Monte en bas, saute en haut.'], ['contrepoids', 'Cages à contrepoids', 'La plus lourde descend.'], ['navette', 'Navette', 'Montez tous, elle décolle.']]],
   ['Grands sauts', [
-    ['drone', 'Drone, 50 m', 'E pour vous y accrocher tous, il monte tout droit.'], ['canon', 'Canon, 50 m', 'Montez tous dedans.'], ['catapulte', 'Trampoline géant, 50 m', 'Montez tous dessus.'], ['tremplins', 'Trampolines', 'Saute de l’un à la plateforme suivante.'], ['souffle', 'Soufflerie', 'Laisse-toi porter, puis avance.'], ['ventilos', 'Ventilateurs flottants', 'Plane de l’un à l’autre.']]],
+    ['granderoue', 'Grande roue géante, 50 m', 'Monte par le côté ouvert, change de moitié à chaque laser, saute en haut.'], ['drone', 'Drone, 50 m', 'E pour vous y accrocher tous, il monte tout droit.'], ['canon', 'Canon, 50 m', 'Montez tous dedans.'], ['catapulte', 'Trampoline géant, 50 m', 'Visez le palier et sautez tous en même temps.'], ['tremplins', 'Trampolines', 'Saute de l’un à la plateforme suivante.'], ['souffle', 'Soufflerie', 'Laisse-toi porter, puis avance.'], ['ventilos', 'Ventilateurs flottants', 'Plane de l’un à l’autre.']]],
   ['La fin', [
     ['sommet', 'Fête et bagarre au sommet', 'Les stats, puis chacun sa batte : F pour frapper, E pour te rattraper au bord. Le dernier en haut gagne.']]]
 ];
@@ -33,9 +33,9 @@ const TOUT = LISTE.flatMap(g => g[1]), $ = i => document.getElementById(i), el =
 export function lieux(l, id) {
   const [k, x] = id.split(':'), R = l.route, L = [];
   if (k === 'sommet') L.push({ k: R.length - 1, fin: 1e9 }); else if (k === 'voie') l.voies.forEach((v, q) => { if (v.type === x) L.push({ k: v.a, fin: v.b, voie: q }); });
-  else if (['voiture', 'train', 'canon', 'catapulte', 'drone'].includes(k)) R.forEach((r, i) => { if (r.c.kind !== k || r.c.voie) return; if (!x) L.push({ k: i - 1, fin: i + 1 }); else for (const o of r.c.course.obst) if (o.t === x && o.s > 20 && o.s < r.c.course.L - 45) { L.push({ k: i - 1, fin: i + 1, c: r.c, o }); break; } });
+  else if (['voiture', 'train', 'canon', 'catapulte', 'drone', 'granderoue'].includes(k)) R.forEach((r, i) => { if ((k === 'granderoue' ? !r.barres : r.c.kind !== k) || r.c.voie) return; if (!x) L.push({ k: i - 1, fin: i + 1 }); else for (const o of r.c.course.obst) if (o.t === x && o.s > 20 && o.s < r.c.course.L - 45) { L.push({ k: i - 1, fin: i + 1, c: r.c, o }); break; } });
   else for (const E of l.etapes) for (const [d, a, b] of E.sous || []) if (d === k) L.push({ k: reprise(l, a - 1), fin: b });
-  return L;
+  return [...L.filter(x => R[x.k].top >= 100), ...L.filter(x => R[x.k].top < 100)]; // d'abord ceux d'après le tutoriel, plus durs
 }
 export function ouvrir(A) { // A : ce que main.js nous prête
   let mem = {}; try { mem = JSON.parse(localStorage.getItem('cordee-atelier') || '{}') || {}; } catch { }
@@ -52,7 +52,7 @@ export function ouvrir(A) { // A : ce que main.js nous prête
   function peindre(tout = true) {
     const ok = TOUT.filter(x => mem[x[0]]?.v === 'ok').length, ko = TOUT.filter(x => mem[x[0]]?.v === 'ko').length; compte.textContent = `${ok} validées, ${ko} à revoir, sur ${TOUT.length}`; const m = mem[cur[0]] || {};
     for (const [i, v] of [['a-ok', 'ok'], ['a-ko', 'ko']]) $(i).setAttribute('aria-pressed', m.v === v); $('a-voir').setAttribute('aria-pressed', voir); $('a-voir').textContent = voir ? 'Je joue' : 'Voir faire';
-    if (!tout) return; titre.textContent = cur[1]; aide.textContent = cur[2]; note.value = m.n || ''; $('a-autre').hidden = lieux(A.level(), cur[0]).length < 2;
+    if (!tout) return; titre.textContent = cur[1] + (lieu ? `, à ${Math.round(A.level().route[lieu.k].top)} m` : ''); aide.textContent = cur[2]; note.value = m.n || ''; $('a-autre').hidden = lieux(A.level(), cur[0]).length < 2;
     const y = liste.scrollTop; liste.replaceChildren(...LISTE.flatMap(([g, L]) => [el('h3', { textContent: g }), ...L.map(x => { const v = mem[x[0]]?.v, q = el('button', { textContent: x[1], className: v || '' }); q.setAttribute('aria-pressed', x === cur); if (v) q.append(el('span', { textContent: v === 'ok' ? 'validé' : 'à revoir' })); q.onclick = () => { q.blur(); if (innerWidth < 900 && !document.body.classList.contains('a-ferme')) replier.click(); choisir(x); }; return q; })])); liste.scrollTop = y;
   }
   function choisir(x) { cur = x; n = 0; voir = false; lancer(); liste.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); }

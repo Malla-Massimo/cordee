@@ -118,12 +118,21 @@ export function assis(sim, c, p, h) {
   const [a, b, y] = PLACES[c.kind][p.place] || [-1, 0, 1]; if (c.kind === 'train') { let k = 0; for (const w of W) if (Math.abs(w + a) < 1) k = w; wagon(c, k, Q2); const e = a + k, tx = Q2.tx, tz = Q2.tz; Q2.x += tx * e - tz * b; Q2.z += tz * e + tx * b; Q2.y += y + Q2.p * e; } else { piste(c.course.P, c.s, c.u, c.h + y, Q2); const f = Math.cos(c.phi), g = Math.sin(c.phi), tx = Q2.tx * f - Q2.tz * g, tz = Q2.tz * f + Q2.tx * g; Q2.x += tx * a - tz * b; Q2.z += tz * a + tx * b; Q2.y += Q2.p * f * a; Q2.tx = tx; Q2.tz = tz; } if (h > 0) { p.vx = c.vx; p.vz = c.vz; p.vy = 0; }
   p.x = Q2.x; p.y = Q2.y; p.z = Q2.z; p.yaw = Math.atan2(Q2.tx, Q2.tz); p.ground = .034; p.col = null; p.coyote = 0; p.k = c.route;
 }
-// Trampoline géant et canon : ils partent quand toute la cordée est dessus, et visent le palier d'arrivée.
+// Le trampoline géant ne vise rien : la toile se tend au premier saut, et quand elle se détend, ceux qui ont sauté avec partent
+// chacun dans la direction que tiennent leurs touches. Qui n'a pas sauté, ou part de travers, retient les autres par la chaîne.
+function trampoline(sim, c, h) {
+  const P = sim.players, L = c.lance; if (c.v === 1) { c.s = Math.max(0, c.s - h * 1.4); if (c.s <= 0) c.v = 0; }
+  for (const p of P) { if (!(p.ground > 0 && p.col === c) || p.par >= 0 || p.ko > 0 || p.sonne > 0) { p.arme = 0; continue; } if (p.in.jump && !p.jumpHeld && c.v !== 1) { p.arme = 1; if (!c.v) { c.v = 2; c.w8 = 0; } } }
+  if (c.v !== 2) return; c.w8 += h; c.s = Math.min(1, c.w8 / L.att); if (c.w8 < L.att) return;
+  c.v = 1; c.s = 1; c.w8 = 0; const g = 20 * (c.g || 1), A = L.arr, H = A.y + A.hy - c.y - c.hy, v = Math.sqrt(2 * g * (H + L.mg)), T = (v + Math.sqrt(v * v - 2 * g * H)) / g;
+  for (const p of P) if (p.arme > 0) { const m = Math.hypot(p.in.x, p.in.z) || 1, k = m > .1 ? Math.hypot(A.x - p.x, A.z - p.z) / T / m : 0; Object.assign(p, { arme: 0, vx: p.in.x * k, vz: p.in.z * k, vy: v, envol: T + .4, ground: 0, col: null, grab: null, coyote: 0, pend: 0, elan: 0, pose: 0, g: c.g || 1, k: c.route, voie: null, dit: 'envol' }); }
+}
+// Le canon part quand toute la cordée est dedans, et vise le palier d'arrivée.
 export function propulser(sim, c, h) {
-  const P = sim.players, L = c.lance; if (c.v === 1) { c.s = Math.max(0, c.s - h * 1.4); if (c.s <= 0) c.v = 0; return; }
+  if (c.kind === 'catapulte') return trampoline(sim, c, h); const P = sim.players, L = c.lance; if (c.v === 1) { c.s = Math.max(0, c.s - h * 1.4); if (c.s <= 0) c.v = 0; return; }
   let n = 0, tot = 0; for (const p of P) { if (p.par >= 0) continue; const sur = p.ground > 0 && p.col === c; if (!(p.ko > 0)) { tot++; if (sur) n++; } }
   c.w8 = n ? c.w8 + h : 0; if (!n || !(n >= tot && c.w8 > L.att || c.w8 > 14)) return;
-  c.v = 1; c.s = 1; c.w8 = 0; const g = 20 * (c.g || 1), A = L.arr, H = A.y + A.hy - (c.y + c.hy), v = Math.sqrt(2 * g * (H + 1.6)), T = (v + Math.sqrt(v * v - 2 * g * H)) / g; let i = 0;
+  c.v = 1; c.s = 1; c.w8 = 0; const g = 20 * (c.g || 1), A = L.arr, H = A.y + A.hy - (c.y + c.hy), v = Math.sqrt(2 * g * (H + L.mg)), T = (v + Math.sqrt(v * v - 2 * g * H)) / g; let i = 0;
   for (const p of P) if (p.par < 0 && Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) < 11) { const q = place(A, i++, P.length); lancer(p, ...q, T, g); p.g = c.g || 1; p.k = c.route; p.voie = null; p.dit = 'envol'; }
 }
 // Bélier : sort d'un coup quand on coupe son laser, puis se replie.

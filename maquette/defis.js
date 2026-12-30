@@ -33,6 +33,7 @@ export function pieges(sim) {
   for (const p of sim.players) { if (p.par >= 0 || p.siege >= 0 || p.vol > 0) continue;
     for (const c of p.near) {
       if (c.eclat && p.noGrab < .2 && allume(c, sim.t)) { const q = local(c, p.x, p.y + .8, p.z); if (Math.abs(q[0]) < .75 && Math.abs(q[1]) < c.hy + .72 && Math.abs(q[2]) < c.hz + .28) { const n = p.grab?.n || [0, 0, 0]; if (c.pics) { if (!p.grab) continue; p.grab = null; p.noGrab = .9; p.sonne = .35; p.vx = n[0] * 7.5; p.vz = n[2] * 7.5; p.vy = 3.5; p.dit = 'pics'; continue; } p.grab = null; p.noGrab = .75; p.vx += n[0] * 3.5; p.vz += n[2] * 3.5; p.vy = 1; p.dit = 'grille'; } }
+      if (c.barrage && p.noGrab < .2 && !(p.sonne > 0)) { const q = local(c, p.x, p.y + .75, p.z); if (Math.abs(q[0]) < c.hx + .2 && Math.abs(q[1]) < .78 && Math.abs(q[2]) < c.hz + .25) { p.vx += -c.m[0] * 7; p.vz += -c.m[6] * 7; p.vy = 3.5; p.ground = 0; p.coyote = 0; p.sonne = .5; p.noGrab = .7; p.grab = null; p.dit = 'barrage'; } } // hors de la nacelle, par le côté ouvert
       if (c.haie && !(p.haie > sim.t)) { const q = local(c, p.x, p.y + .75, p.z); if (Math.abs(q[0]) < c.hx + .32 && Math.abs(q[1]) < c.hy + .7 && Math.abs(q[2]) < c.hz + .3 && (p.grab?.c.prise || p.fil)) { p.grab = null; p.fil = null; p.noGrab = .9; p.haie = sim.t + 1; p.vx *= -.25; p.vz *= -.25; p.vy = 2; p.dit = 'haie'; } }
     } }
 }

@@ -347,7 +347,7 @@ export class Vue {
   bouger(g, c, y0, T, dt = 0) { // renvoie vrai si la pièce est placée ici
     if (tourne.has(c.kind)) animer(g, c, T, dt); if (MOBILES[c.kind] && c.kind !== 'ventilo') return false;
     const u = g.userData; if (c.course) { conduire(u.gs, c, y0, T); for (const [h, q] of u.eol) if (q.t === 'glisse') h.position.set(h.userData.x + h.userData.n[0] * glisse(q, T), h.position.y, h.userData.z + h.userData.n[1] * glisse(q, T)); else h.rotation.z = q.om * T + q.ph; return true; }
-    if (c.kind === 'catapulte') { u.toile.position.y = c.hy - .04 + (c.s > 0 ? Math.sin((1 - c.s) * 34) * c.s * .5 : 0); return true; }
+    if (c.kind === 'catapulte') { u.toile.position.y = c.hy - .04 + (c.v === 2 ? -c.s * .3 : c.s > 0 ? Math.sin((1 - c.s) * 34) * c.s * .5 : 0); return true; }
     if (c.kind === 'canon') { u.fumee.visible = c.s > .02; u.fumee.scale.setScalar(.5 + (1 - c.s) * 1.3); return true; }
     if (c.kind === 'souffle' || c.kind === 'ventilo') { u.pales.rotation.y = T * 14 + (c.rg || 0); u.rubans.forEach((h, j) => { const f = ((T * .55 + j / u.rubans.length) % 1); h.position.y = c.hy + f * (c.souffle - 1.5); h.rotation.y = T * 1.6 + j * 2; h.scale.setScalar(Math.sin(f * 3.14) * .9 + .1); }); return c.kind === 'souffle'; }
     if (c.kind === 'helice' || c.kind === 'bloc') g.rotation.y = c.yaw + (c.a || 0); if (c.kind === 'laser') g.children[0].parent.visible = !(T - (c.coupe ?? -9) < .3) || (T * 20 | 0) % 2 === 0; if (c.kind === 'belier') u.bras.scale.z = c.cote * Math.max(.2, Math.hypot(c.x - c.x0, c.z - c.z0) + .5);

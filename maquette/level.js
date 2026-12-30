@@ -2,6 +2,8 @@
 // découpé en étapes de 25 m. Chaque étape commence par un palier et contient une épreuve à passer ensemble.
 import { Calcul as Math } from './calcul.js'; // même tour sur le serveur et dans tous les navigateurs
 import { LARGE, VOIES, piste } from './engins.js';
+import { dur } from './dur.js';
+export { dur };
 import { TAILLES, NEUVES, epreuves, place } from './epreuves.js';
 const mat = (yaw = 0, pitch = 0) => { const c = Math.cos(yaw), s = Math.sin(yaw), a = Math.cos(pitch), b = Math.sin(pitch); return [c * a, -c * b, s, b, a, 0, -s * a, s * b, c]; };
 // plus : l'élément propre au thème. glisse : adhérence. grav : pesanteur.
@@ -17,7 +19,16 @@ const GROS = { chantier: 2.5, egypte: 1.5, rome: 1.1, japon: 1.1, amerique: 1.35
 // Les épreuves tournent d'une étape à l'autre.
 export const DEFIS = ['laser', 'geante', 'os', 'souffle', 'surgit', 'anneaux', 'pluie', 'helice', 'chicane', 'navette', 'vallons', 'pistons', 'tyro', 'boules', 'tyro', 'pendule', 'tremplins', 'grues', 'paroi', 'grillage'];
 // Par groupe de trois étapes : une étape à épreuves, puis une grande montée de 50 m d'un coup, qui occupe les deux suivantes.
-export const MONTEES = ['voiture', 'canon', 'train', 'catapulte', 'drone'];
+export const MONTEES = ['voiture', 'canon', 'train', 'catapulte', 'drone', 'granderoue'];
+// Tout ce qui bouge va plus vite avec la hauteur.
+function presser(cols) {
+  for (const c of cols) { const d = dur(c.e ?? 0), m = c.mv; if (!d) continue; if (c.om) c.om *= 1 + d;
+    if (c.course) { for (const o of c.course.obst) if (o.om) o.om *= 1 + .4 * d; continue; }
+    if (c.tx != null && c.sens) { const v = 1 + d * (c.rouage ? .45 : c.tronc ? .4 : .8); c.tx *= v; c.tz *= v; c.sens *= v; }
+    if (!m || ['port', 'duo', 'danse', 'tombe', 'bascule'].includes(m.f)) continue;
+    if (m.f === 'tourne') m.om *= 1 + .45 * d; else if (m.f === 'orbite') m.om *= 1 + d * (c.kind === 'pale' ? .4 : .8); else if (m.f === 'nav' || m.f === 'fleche') { const v = 1 + .5 * d; m.A /= v; m.V /= v; } else if (m.f === 'boucle') m.V *= 1 + d * (c.kind === 'cabine' ? .15 : .4); else if (m.f === 'pend') m.T /= 1 + d * (c.swing ? .15 : .28);
+    else if (m.f === 'suite') { const v = 1 + .5 * d; m.T /= v; m.ph /= v; m.pts = m.pts.map(q => q.length > 4 ? [q[0] / v, q[1], q[2], q[3], q[4] * v, q[5] * v * v] : [q[0] / v, q[1], q[2], q[3]]); } else if (!m.f) m.T /= 1 + d * (c.kind === 'suspendu' ? .25 : .5); }
+}
 export function hasard(g) { let s = (g * 48271 + 11) % 2147483647 || 7; for (let i = 0; i < 4; i++) s = s * 16807 % 2147483647; return () => (s = s * 16807 % 2147483647) / 2147483647; }
 const RONDS = new Set(['round', 'roue', 'tremplin', 'catapulte', 'canon', 'disque', 'souffle', 'broyeur', 'ventilo']);
 const BOUGE = new Set(['mover', 'asc', 'tapis', 'roue']);
@@ -83,17 +94,18 @@ function plier(graine, reprise) {
     let [w, hh, d] = D[kind]; if (kind === 'big') hh = GROS[Z.id]; w = o.w || w; hh = o.h || hh; d = o.d || d;
     const yaw = -h, pitch = kind === 'ramp' || kind === 'pente' ? .3 : 0, rond = RONDS.has(kind), m = mat(yaw, pitch), yy = pitch ? top + Math.sin(.3) * w / 2 : top;
     const c = { t: rond ? 'c' : 'b', x, y: yy - hh / 2, z, hx: w / 2, hy: hh / 2, hz: (rond ? w : d) / 2, r: w / 2, m, yaw, pitch, kind, zone: Z.id, w, h: hh, d, route: route.length, e, vi: vi++, gl: Z.glisse || 1, g: Z.grav || 1 };
-    if (kind === 'mover') c.mv = { x: m[2] * 1.3, y: 0, z: m[8] * 1.3, T: 7, ph: ne };
+    const la = 1.3 + .4 * dur(e); if (kind === 'mover') c.mv = { x: m[2] * la, y: 0, z: m[8] * la, T: [7, 5, 8.5][ne % 3], ph: ne * 1.7 };
     if (kind === 'asc') c.mv = { x: 0, y: .9, z: 0, T: 6, ph: ne };
     if (kind === 'tapis') { const s = ne % 3 ? -1.5 : 1.5; c.tx = m[0] * s; c.tz = m[6] * s; c.sens = s; }
     if (kind === 'roue') c.om = ne % 2 ? .8 : -.8;
-    ne++; cols.push(c); const lat = kind === 'mover' ? 1.3 : kind === 'grue' ? 2.1 : 0, v = kind === 'asc' ? .9 : 0, mont = pitch ? Math.sin(.3) * w : 0;
+    ne++; cols.push(c); const lat = kind === 'mover' ? la : kind === 'grue' ? 2.1 : 0, v = kind === 'asc' ? .9 : 0, mont = pitch ? Math.sin(.3) * w : 0;
     reserve(c, w / 2, c.hz + lat, top - hh - v, top + mont + v, top + mont + v + 4.2 + (kind === 'tremplin' ? 3 : 0), route.length); return c;
   };
   // Un coin tourné de travers ne doit pas venir toucher la plateforme d'avant.
   const proche = (A, x, z, a, b, e) => touche({ x: A.x, z: A.z, ux: Math.cos(A.yaw), uz: -Math.sin(A.yaw), a: A.hx, b: A.hz, r: Math.hypot(A.hx, A.hz) }, { x, z, ux: Math.cos(cap), uz: Math.sin(cap), a, b, r: Math.hypot(a, b) }, e);
   // Pose la suite du chemin devant la plateforme précédente, dans la direction du cap.
   const put = (kind, Z, gap, dy, e, o = {}) => {
+    const du = dur(e); if (gap >= 1.1 && gap <= 1.6 && dy < 2 && kind !== 'mur') gap += du * (kind === 'suspendu' || kind === 'grue' ? .8 : 1.1); if (du && !o.w && ['small', 'round', 'suspendu', 'grue'].includes(kind)) o = { ...o, w: D[kind][0] * (1 - .28 * du), d: D[kind][2] * (1 - .28 * du) };
     const w = o.w || D[kind][0]; let x = 0, z = 0; const C = Math.cos(cap), S = Math.sin(cap); y += dy;
     if (av) { const q = Math.abs(C * Math.cos(av.yaw) - S * Math.sin(av.yaw)), r = Math.abs(C * Math.sin(av.yaw) + S * Math.cos(av.yaw)), t = av.t === 'c' ? av.r : Math.min(q > 1e-6 ? av.hx / q : 1e9, r > 1e-6 ? av.hz / r : 1e9); let l = t + gap + w / 2; for (let k = 0; k < 9; k++) { x = av.x + C * l; z = av.z + S * l; if (!proche(av, x, z, w / 2, (RONDS.has(kind) ? w : o.d || D[kind][2]) / 2, gap * .8)) break; l += .15; } } else { x = -7; z = -9; }
     const c = poser(kind, Z, x, z, cap, y, e, o); route.push({ c, top: c.pitch ? y + Math.sin(.3) * w / 2 : y }); av = c; if (c.pitch) y += Math.sin(.3) * w; return c;
@@ -112,7 +124,7 @@ function plier(graine, reprise) {
     rayon(c, dz, dy, hx, hy, hz, P, on, ph) { const o = plus({ t: 'b', x: c.x + c.m[2] * dz, y: c.y + dy, z: c.z + c.m[8] * dz, hx: .05, hy, hz, dz, dy, m: c.m, yaw: c.yaw, kind: 'rayon', fant: 1, eclat: { P, on, ph }, e: c.e, zone: c.zone }); c.rayons.push(o); return o; },
     // Des pics derrière un grillage : ils reculent, tremblent, puis sortent et poussent tout le monde dans le vide.
     pics(c, dz, dy, ph) { const o = X.rayon(c, dz, dy, 0, .62, .8, 3.6, 1, ph); o.kind = 'pics'; o.pics = 1; return o; },
-    danser(c, H, n, b, e) { const R = hasard(G0 + 500 + e), T = 'SEGDHB', seq = []; while (seq.length < n) { const a = seq.length ? T[Math.floor(R() * 6)] : 'S'; if (a !== seq.at(-1) || R() < .3 && a !== seq.at(-2)) seq.push(a); } c.danse = { seq: seq.join(''), t0: 2.6, pas: 1.15 - .3 * e / 120, H, arr: { x: b.x, y: b.y, z: b.z, hy: b.hy, w: b.w, m: b.m } }; c.mv = { f: 'danse', x: 0, y: H, z: 0, bas: 0, haut: H }; } };
+    danser(c, H, n, b, e) { const R = hasard(G0 + 500 + e), T = 'SEGDHB', seq = []; while (seq.length < n) { const a = seq.length ? T[Math.floor(R() * 6)] : 'S'; if (a !== seq.at(-1) || R() < .3 && a !== seq.at(-2)) seq.push(a); } c.danse = { seq: seq.join(''), t0: 2.6, pas: 1.15 - .36 * dur(e), H, arr: { x: b.x, y: b.y, z: b.z, hy: b.hy, w: b.w, m: b.m } }; c.mv = { f: 'danse', x: 0, y: H, z: 0, bas: 0, haut: H }; } };
   const DEFI = {
     ...epreuves(X),
     // Un rayon, et le bélier qu'il déclenche. h : hauteur, bouge : le rayon monte et descend.
@@ -156,15 +168,17 @@ function plier(graine, reprise) {
   };
   // Volumes que balaient les engins, à garder vides.
   const balaye = (c, dl, dz, b, h) => reserve(c, c.hx + dl, c.hz + dz, c.y + c.hy + b, c.y + c.hy + h, c.y + c.hy + h, c.route ?? route.length);
-  const espace = { ...place(reserve, 0), helice: L => { for (const c of L) balaye(c, .1, .1, 0, 4.4); }, laser: L => balaye(L[0], 0, 2.4, 0, 3), pistons: L => balaye(L[0], 0, 3, 0, 4.4), chicane: L => balaye(L[0], 0, 2.4, 0, 4.6), surgit: L => { balaye(L[0], 0, 0, -5.8, 6.6); }, souffle: L => balaye(L[0], 0, 0, 0, 12), grillage: L => balaye(L[0], 0, 0, 0, 7), paroi: L => reserve(L[1], L[1].hx + 1.4, 2, L[1].y - 5, L[1].y, L[1].y, L[1].route), navette: L => balaye(L[0], .2, .2, 0, 11), tyro: L => { const A = L[0], B = L.at(-1), c = { ...A, x: (A.x + B.x) / 2, z: (A.z + B.z) / 2, hx: Math.hypot(A.x - B.x, A.z - B.z) / 2, hz: 1.2 }; reserve(c, c.hx, 1.5, A.y + A.hy - .3, A.y + A.hy + 5, A.y + A.hy + 5, A.route + 1); for (const v of vols.slice(-3)) v.lim = 25; }, pendule: L => { for (const c of L) if (c.pend) balaye(c, -3, 4.8, .2, 6.2); }, pluie: L => { for (const c of L) balaye(c, 0, 0, 0, 7); } };
+  const bras = (c, b, h, l = 3.9) => reserve(c, .6, l, c.y + c.hy + b, c.y + c.hy + h, c.y + c.hy + h, c.route); // la poutre qui tient un plateau
+  const espace = { ...place(reserve, 0), grues: L => { for (const c of L) if (c.kind === 'grue') bras(c, 5.3, 7); }, helice: L => { for (const c of L) balaye(c, .1, .1, 0, 4.4); }, laser: L => balaye(L[0], 0, 2.4, 0, 3), pistons: L => balaye(L[0], 0, 3, 0, 4.4), chicane: L => balaye(L[0], 0, 2.4, 0, 4.6), surgit: L => { balaye(L[0], 0, 0, -5.8, 6.6); }, souffle: L => balaye(L[0], 0, 0, 0, 12), grillage: L => balaye(L[0], 0, 0, 0, 7), paroi: L => reserve(L[1], L[1].hx + 1.4, 2, L[1].y - 5, L[1].y, L[1].y, L[1].route), navette: L => balaye(L[0], .2, .2, 0, 11), tyro: L => { const A = L[0], B = L.at(-1), c = { ...A, x: (A.x + B.x) / 2, z: (A.z + B.z) / 2, hx: Math.hypot(A.x - B.x, A.z - B.z) / 2, hz: 1.2 }; reserve(c, c.hx, 1.5, A.y + A.hy - .3, A.y + A.hy + 5, A.y + A.hy + 5, A.route + 1); for (const v of vols.slice(-3)) v.lim = 25; }, pendule: L => { for (const c of L) if (c.pend) balaye(c, -3, 4.8, .2, 7.6); }, pluie: L => { for (const c of L) balaye(c, 0, 0, 0, 7); } };
   const epreuve = (d, Z, n, r0) => { const v0 = vols.length; DEFI[d](Z, n); espace[d]?.(route.slice(r0).map(r => r.c)); for (let i = v0; i < vols.length; i++) vols[i].f = 'd' + n; };
   // Grande montée : trampoline géant ou canon vers un palier très haut, ou route en spirale autour de la tour.
   const montee = (type, Z, n, haut, R) => {
     const v0 = vols.length, marque = () => { for (let i = v0; i < vols.length; i++) vols[i].f = 'd' + n; }, g = Z.grav || 1;
     if (type === 'catapulte' || type === 'canon') {
-      const c = put(type, Z, 1.2, .5, n), D = 10.2 + R() * 2.5, C = Math.cos(cap), S = Math.sin(cap), y0 = y, k = route.length; const A = poser('pad', Z, c.x + C * D, c.z + S * D, cap, haut, n); A.arrivee = 1; route.push({ c: A, top: haut }); av = A; y = haut;
-      const H = haut - y0, G = 20 * g, v = Math.sqrt(2 * G * (H + 1.6)), T = (v + Math.sqrt(v * v - 2 * G * H)) / G; c.lance = { arr: { x: A.x, y: A.y, z: A.z, hy: A.hy, w: A.w, m: A.m }, att: type === 'canon' ? 1.5 : .7 };
+      const c = put(type, Z, 1.2, .5, n), D = 13 + R() * 2, mg = 7, C = Math.cos(cap), S = Math.sin(cap), y0 = y, k = route.length; const A = poser('pad', Z, c.x + C * D, c.z + S * D, cap, haut, n); A.arrivee = 1; route.push({ c: A, top: haut }); av = A; y = haut;
+      const H = haut - y0, G = 20 * g, v = Math.sqrt(2 * G * (H + mg)), T = (v + Math.sqrt(v * v - 2 * G * H)) / G; c.lance = { arr: { x: A.x, y: A.y, z: A.z, hy: A.hy, w: A.w, m: A.m }, att: type === 'canon' ? 1.5 : .4, mg };
       for (let q = 0; q < 14; q++) { const t = T * (q + .5) / 14, yy = y0 + v * t - G * t * t / 2; reserve({ x: c.x + C * D * t / T, z: c.z + S * D * t / T, yaw: -cap }, 2.4, 3, yy - 1.5, yy + 3, yy + 3, k); } marque(); return; }
+    if (type === 'granderoue') { DEFI.granderoue(Z, n, haut); marque(); return; }
     if (type === 'drone') { // tout droit vers le haut, puis de côté jusqu'au palier
       const c = put('long', Z, 1.2, .5, n), k = route.length, d = port('drone', Z, c, n), D = 11 + R() * 2, C = Math.cos(cap), S = Math.sin(cap), A = poser('pad', Z, c.x + C * D, c.z + S * D, cap, haut, n); A.arrivee = 1; route.push({ c: A, top: haut }); vers(d, A, 9.5, 1); av = A; const y0 = y; y = haut;
       reserve({ x: c.x, z: c.z, yaw: c.yaw }, 3.6, 2, y0 + 1, haut + 5, haut + 5, k); reserve({ x: c.x + C * D / 2, z: c.z + S * D / 2, yaw: -cap }, D / 2, 2, haut, haut + 5, haut + 5, k); marque(); return; }
@@ -182,7 +196,7 @@ function plier(graine, reprise) {
   };
   const deps = [], sel = [], rate = [], parZone = PAS / ETAPE; let recul = 0;
   { for (let n = 0; n < parZone * ZONES.length; n++) {
-      const t = Math.floor(n / parZone), Z = ordre[t], dur = t / 9, dep = photo(); deps[n] = dep; const type0 = Math.floor(n / 3), nd = type0 * 2, vide = n % 3 === 2, tire = q => { grande = n % 3 === 1 ? GRANDES[(type0 + (q >> 4) * 7) % 64] : null; const j = nd + (q >> 3) * 5; LD = grande || vide ? [] : [LISTE[j % 120], LISTE[(j + 1) % 120]]; }; let E, ok = false, grande, LD; // une épreuve qui ne rentre pas laisse vite sa place à une autre
+      const t = Math.floor(n / parZone), Z = ordre[t], du = dur(n), dep = photo(); deps[n] = dep; const type0 = Math.floor(n / 3), nd = type0 * 2, vide = n % 3 === 2, tire = q => { grande = n % 3 === 1 ? GRANDES[(type0 + (q >> 4) * 7) % 64] : null; const j = nd + (q >> 3) * 5; LD = grande || vide ? [] : [LISTE[j % 120], LISTE[(j + 1) % 120]]; }; let E, ok = false, grande, LD; // une épreuve qui ne rentre pas laisse vite sa place à une autre
       for (let essai = 0; essai < 60 && !ok; essai++) { revenir(dep); tire(essai); ok = true; if (essai) RATES.n++, RATES.e = RATES.e || {}, RATES.e[n] = (RATES.e[n] || 0) + 1;
         const R = hasard(G0 + 1000 + n * 37 + essai * 100003 + (sel[n] || 0) * 1299709), pt = () => { const q = R() * 6.283, r = (.45 + .55 * R()) * (RAYON - 3); return [Math.cos(q) * r, Math.sin(q) * r]; };
         // Le chemin vise un point du terrain, tout droit, puis un autre à l'opposé : on traverse le milieu, on part à gauche ou à droite.
@@ -193,13 +207,14 @@ function plier(graine, reprise) {
         if (grande) { if (!tourner(vise(), 1.2, () => montee(grande, Z, n, (n + 2) * ETAPE, R))) { ok = false; RATES[grande] = (RATES[grande] || 0) + 1; } }
         while (y < but && ok) {
           if (!fait && ne >= quand && (der === 'big' || ne > quand + 4)) { const i0 = cols.length, r0 = route.length; if (tourner(vise(), 1.6, () => { epreuve(LD[id], Z, n, r0); }) || tourner(cap + 3.1, 2.4, () => { epreuve(LD[id], Z, n, r0); })) { (E.sous ||= []).push([LD[id], r0, route.length - 1]); fait = ++id >= LD.length; quand = ne + 1; E.r0 ??= r0; E.r1 = route.length - 1; der = 'big'; continue; } }
-          const w = { big: 3, small: 3, beam: 2, round: 2.2, mur: 1.5, ramp: .8, mover: 1.1 }; if (Z.plus) w[Z.plus] = 1.8;
+          const w = { big: 3, small: 3, beam: 2, round: 2.2, mur: 1.5, ramp: .8, mover: 1.4 + 2.6 * du, asc: 1.2 * du }; if (Z.plus) w[Z.plus] = 1.8;
           if (BOUGE.has(der)) for (const k in w) if (k !== 'big' && k !== 'small') w[k] = 0;
           if (der !== 'big' && der !== 'pad') w.mur = 0; if (der === 'pad') w.mover = w.ramp = 0; if (Z.grav) w.beam = 0; w[der] = der === 'big' ? 1 : (w[der] || 0) * .35; if (der === 'ramp' || y > but - 2.4) w.ramp = 0;
           let s = 0; for (const k in w) s += w[k]; let r = R() * s, k = 'big'; for (const q in w) if ((r -= w[q]) <= 0 && w[q]) { k = q; break; }
-          const lim = but + 1.2 - y, gap = k === 'ramp' ? .8 : k === 'mur' ? 1.25 : BOUGE.has(k) && k !== 'tapis' ? 1.75 : BOUGE.has(der) ? 1.7 : 1.1 + R() * .45 + dur * .3;
-          let dy = k === 'mur' ? 3.3 + R() * .3 : k === 'ramp' ? .4 : BOUGE.has(k) ? 1.1 : k === 'beam' ? 1.2 + R() * .4 : 1.45 + R() * .45 + dur * .1; if (dy > lim) dy = Math.max(.5, lim); if (y + dy > but + .9) dy = Math.max(.4, but - y + .4);
-          if (!tourner(vise(), large(), () => put(k === 'mur' ? 'big' : k, Z, gap, dy, n))) { but2 = pt(); if (!tourner(vise(), av.kind === 'long' ? .6 : 1.6, () => put('small', Z, 1.4, Math.min(.9, lim), n))) { ok = false; RATES.coin = (RATES.coin || 0) + 1; break; } k = 'small'; } der = k === 'mur' ? 'big' : k;
+          const lim = but + 1.2 - y, gap = k === 'ramp' ? .8 : k === 'mur' ? 1.25 + du * .4 : BOUGE.has(k) && k !== 'tapis' || BOUGE.has(der) ? 1.75 + du * .8 : 1.62 + R() * .5 + du * (1.1 + R() * .7), sz = 1 - .3 * du, o = du && k !== 'ramp' ? { w: D[k === 'mur' ? 'big' : k][0] * sz, d: D[k === 'mur' ? 'big' : k][2] * sz } : {}; // des sauts à la limite, sur des appuis de plus en plus petits
+         
+          let dy = k === 'mur' ? 3.3 + R() * .3 : k === 'ramp' ? .4 : BOUGE.has(k) ? 1.1 : k === 'beam' ? 1.2 + R() * .4 : 1.45 + R() * .45; if (dy > lim) dy = Math.max(.5, lim); if (y + dy > but + .9) dy = Math.max(.4, but - y + .4);
+          if (!tourner(vise(), large(), () => put(k === 'mur' ? 'big' : k, Z, gap, dy, n, o))) { but2 = pt(); if (!tourner(vise(), av.kind === 'long' ? .6 : 1.6, () => put('small', Z, 1.4, Math.min(.9, lim), n))) { ok = false; RATES.coin = (RATES.coin || 0) + 1; break; } k = 'small'; } der = k === 'mur' ? 'big' : k;
         }
         if (ok && !fait) { ok = false; RATES['defi ' + LD[id]] = (RATES['defi ' + LD[id]] || 0) + 1; }
       }
@@ -213,22 +228,26 @@ function plier(graine, reprise) {
   // Les vrais raccourcis : par un tuyau fin, on rejoint un ascenseur à rythme ou un mur géant à lasers, dehors, et on retombe 100 à 150 m plus haut sur le chemin.
   { const vide = (V, bas, top, sauf) => !vols.some(v => v.k !== sauf && v.y0 < top && v.y2 > bas && touche(v, V, .5)); let num = Math.floor(RG() * 2);
     const boite = (x, z, h, a, b) => ({ x, z, ux: Math.cos(h), uz: Math.sin(h), a, b, r: Math.hypot(a, b) });
+    // Tir de canon : de quoi passer au-dessus du bord du palier avant d'y redescendre, sans rien rencontrer en route.
+    const tir = (x, z, y0, b, G, k) => { const H = b.y + b.hy - y0, X = b.x - x, W = b.z - z, D = Math.hypot(X, W), i = Math.abs(X * b.m[0] + W * b.m[6]) / D, j = Math.abs(X * b.m[2] + W * b.m[8]) / D, bord = Math.min(i > 1e-6 ? b.hx / i : 1e9, j > 1e-6 ? b.hz / j : 1e9);
+      for (let mg = 4; mg <= 24; mg += 2) { const v = Math.sqrt(2 * G * (H + mg)), q = Math.sqrt(2 * G * mg), T = (v + q) / G; if (2 * q / G / T * D < bord + 1.6) continue; let ok = true; for (let s = 0; s < 18 && ok; s++) { const f = (s + .5) / 18, t = f * T, y = y0 + v * t - G * t * t / 2; if (f * D > D - bord - .5 && y > y0 + H - .1) continue; ok = !vols.some(o => o.k !== k && o.y0 < y + 3.2 && o.y1 > y - 1 && touche(o, boite(x + X * f, z + W * f, Math.atan2(W, X), D / 30, 1.7), .3)); } if (ok) return mg; } return 0; };
     for (let n = 1; n < etapes.length - 6; n++) { if (n % 3) continue; const E = etapes[n], A = E.pad, a = E.route, y0 = E.base, Z = ordre[E.zone], lift = num % 2 === 0, k = lift ? 6 : 4, B = etapes[n + k], haut = B.base, HM = k * ETAPE - 27, t0 = Math.atan2(A.z, A.x); let P = null;
       for (let q = 0; q < 160 && !P; q++) { const t = t0 + ((q % 40) + 1 >> 1) * (q % 2 ? .13 : -.13), r = 24.2 + (q / 40 | 0) * .7, x = Math.cos(t) * r, z = Math.sin(t) * r, dx = x - A.x, dz = z - A.z, D = Math.hypot(dx, dz), h = Math.atan2(dz, dx), c1 = Math.abs(Math.cos(h) * A.m[0] + Math.sin(h) * A.m[6]), c2 = Math.abs(Math.cos(h) * A.m[2] + Math.sin(h) * A.m[8]), bord = Math.min(c1 > 1e-6 ? A.hx / c1 : 1e9, c2 > 1e-6 ? A.hz / c2 : 1e9);
         for (const s of lift ? [1] : [1, -1]) { const L = D - bord - (lift ? 2.6 : 1.5) - .3; if (L < 5 || L > 19 || route[a - 1]?.c.course && Math.cos(h) * A.m[0] + Math.sin(h) * A.m[6] < -.3) continue; /* pas du côté où la route arrive */ const o = { x, z, h, L, s, x0: A.x + Math.cos(h) * (bord + .1), z0: A.z + Math.sin(h) * (bord + .1) }; if (!vide(boite(A.x + Math.cos(h) * (bord + L / 2), A.z + Math.sin(h) * (bord + L / 2), h, L / 2, .5), y0 - .8, y0 + 2.6, a)) continue;
-          if (lift) { if (!vide(boite(x, z, h, 2.7, 1.9), y0 - 1.5, haut + 5, a)) continue; } else { const g = h + s * 1.5708, u = Math.cos(g), w = Math.sin(g), g2 = g + s * .5, tx = x + u * 7, tz = z + w * 7; o.g = g; o.top = [tx, tz]; o.can = [tx + Math.cos(g2) * 8, tz + Math.sin(g2) * 8]; o.g2 = g2; if (Math.hypot(...o.can) > 28 || Math.hypot(tx, tz) > 28.5 || !vide(boite(x, z, g, 2.8, 1.6), y0 - 2.5, y0 + 4, a) || !vide(boite(x + u * 2.4, z + w * 2.4, g, 1, 2.8), y0 - 1, y0 + HM + 4, a) || !vide(boite(tx, tz, g, 4.1, 2), y0 + HM - 2, y0 + HM + 4.5, a) || !vide(boite(...o.can, g2, 3.3, 3.3), y0 + HM - 2, y0 + HM + 6, a)) continue; }
+          if (lift) { if (!vide(boite(x, z, h, 2.7, 1.9), y0 - 1.5, haut + 5, a)) continue; } else { const g = h + s * 1.5708, u = Math.cos(g), w = Math.sin(g), g2 = g + s * .5, tx = x + u * 7, tz = z + w * 7; o.g = g; o.top = [tx, tz]; o.can = [tx + Math.cos(g2) * 8, tz + Math.sin(g2) * 8]; o.g2 = g2; if (Math.hypot(...o.can) > 28 || Math.hypot(tx, tz) > 28.5 || !vide(boite(x, z, g, 2.8, 1.6), y0 - 2.5, y0 + 4, a) || !vide(boite(x + u * 2.4, z + w * 2.4, g, 1, 2.8), y0 - 1, y0 + HM + 4, a) || !vide(boite(tx, tz, g, 4.1, 2), y0 + HM - 2, y0 + HM + 4.5, a) || !vide(boite(...o.can, g2, 3.3, 3.3), y0 + HM - 2, y0 + HM + 6, a) || !(o.mg = tir(...o.can, y0 + HM + .3, B.pad, 20 * (Z.grav || 1), B.route))) continue; }
           P = o; break; } }
       if (!P) continue; const L = [], V = voies.length + 1, v0 = vols.length, nd = (c, top) => { c.route = a + 1 + L.length; c.voie = V; L.push({ c, top }); return c; }, nf = 1 + Math.floor(P.L / 7), l = P.L / nf, C = Math.cos(P.h), S = Math.sin(P.h); for (let j = 0; j < nf; j++) nd(X.fil(Z, P.x0 + C * l * j, P.z0 + S * l * j, P.h, y0 + .04, l - .02, n), y0 + .04);
       if (lift) { const c = nd(poser('danse', Z, P.x, P.z, P.h, y0 + .15, n), y0 + .15); X.danser(c, k * ETAPE + 2, 10 + k, B.pad, n); c.rail = 1; vols.push({ ...boite(P.x, P.z, P.h, 2.7, 1.9), y0: y0 - 1, y1: haut + 5, y2: haut + 5, k: 0 }); }
       else { const u = Math.cos(P.g), w = Math.sin(P.g), top = y0 + HM; nd(poser('big', Z, P.x, P.z, P.g, y0 + .15, n, { h: 1.1 }), y0 + .15); const m = nd(plus({ t: 'b', x: P.x + u * 2.9, y: y0 - .4 + (HM + .4) / 2, z: P.z + w * 2.9, hx: .07, hy: (HM + .4) / 2, hz: 2.6, m: mat(-P.g), yaw: -P.g, kind: 'grillage', grimpe: 1, mur: 1, geant: 1, e: n, zone: Z.id, rayons: [] }), top), R = hasard(G0 + 900 + n); let cote = 1;
         for (let y = 9, j = 0; y < HM - 6; y += 6.5 + R() * 2, j++) { const dy = y - m.hy; if (j % 3 === 2) X.rayon(m, 0, dy, 0, .06, 2.6, 3.6, 1.3, j * 1.2); else if (j % 3 === 1) { X.pics(m, -1.45, dy, j * 1.2); X.pics(m, 1.45, dy + 1.6, j * 1.2 + 1.8); } else { cote = -cote; X.rayon(m, cote * 1.3, dy, 0, .06, 1.3, 0, 0, 0); } }
-        nd(poser('long', Z, ...P.top, P.g, top, n), top); const c = nd(poser('canon', Z, ...P.can, P.g2, top + .3, n), top + .3), b = B.pad; c.lance = { arr: { x: b.x, y: b.y, z: b.z, hy: b.hy, w: b.w, m: b.m }, att: 1.5 }; vols.push({ ...boite(P.x + u * 2.6, P.z + w * 2.6, P.g, 1, 2.8), y0: y0 - 1, y1: top, y2: top, k: 0 }); }
+        nd(poser('long', Z, ...P.top, P.g, top, n), top); const c = nd(poser('canon', Z, ...P.can, P.g2, top + .3, n), top + .3), b = B.pad; c.lance = { arr: { x: b.x, y: b.y, z: b.z, hy: b.hy, w: b.w, m: b.m }, att: 1.5, mg: P.mg }; { const G = 20 * (Z.grav || 1), H = b.y + b.hy - top - .3, v = Math.sqrt(2 * G * (H + P.mg)), T = (v + Math.sqrt(2 * G * P.mg)) / G; for (let s = 0; s < 14; s++) { const f = (s + .5) / 14, y = top + .3 + v * f * T - G * f * f * T * T / 2; vols.push({ ...boite(c.x + (b.x - c.x) * f, c.z + (b.z - c.z) * f, 0, 2, 2), y0: y - 2, y1: y + 4, y2: y + 4, k: 0 }); } } vols.push({ ...boite(P.x + u * 2.6, P.z + w * 2.6, P.g, 1, 2.8), y0: y0 - 1, y1: top, y2: top, k: 0 }); }
       for (let i = v0; i < vols.length; i++) vols[i].k = -9; E.portee = haut + 5; A.raccourci = { h: P.h, m: k * ETAPE, type: lift ? 'rythme' : 'mur' }; voies.push({ id: V, a, b: B.route, type: lift ? 'rythme' : 'mur', noeuds: L }); num++; n += 2; } }
   // Chaque étape a sa tour de décor, posée là où le chemin ne passe pas : au milieu, à gauche, à droite.
   zones.forEach((Z, i) => Z.top = zones[i + 1]?.base ?? haut); const coeurs = [];
   etapes.forEach((E, i) => { E.top = etapes[i + 1]?.base ?? haut; const h = E.top - E.base - 2.5; if (h < 3) return; const R = hasard(500 + i), bas = E.base - 1, L = vols.filter(v => v.y2 > bas - 2 && v.y0 < bas + h + 3); let bon = null; for (let q = 0; q < 90 && !bon; q++) { const r = 2 + q * .27, g = R() * 6.283, v = { x: Math.cos(g) * r, z: Math.sin(g) * r, ux: 1, uz: 0, a: 4.2, b: 4.2, r: 5.9 }; if (!L.some(o => touche(v, o, .9))) bon = v; }
     bon ||= { x: 24.5, z: 0 }; const c = { t: 'c', x: bon.x, y: bas + h / 2, z: bon.z, r: 3.6, hy: h / 2, hx: 3.6, hz: 3.6, m: mat(0), yaw: 0, kind: 'coeur', zone: ordre[E.zone].id, h, e: i, vi: vi++ }; cols.push(c); coeurs.push(c); });
   const battes = []; for (let i = 0; i < 14; i++) { const n = [1, 7, 15, 24, 31, 40, 52, 60, 69, 80, 88, 97, 106, 115][i], c = etapes[n].pad, s = i % 2 ? 1 : -1; battes.push({ i, e: n, x: c.x + c.m[2] * 1.9 + c.m[0] * s * 2.4, y: c.y + c.hy, z: c.z + c.m[8] * 1.9 + c.m[6] * s * 2.4, yaw: i }); } // rares : une tous les 200 m environ
+  presser(cols);
   return { graine, cols, route, zones, etapes, coeurs, battes, haut, voies, essais: RATES, chemins: voies.map(v => route.map((r, i) => i <= v.a || i >= v.b ? r : v.noeuds[i - v.a - 1] || route[v.b])) };
 }
 // Reprendre là où on en était : la dernière plateforme large et fixe à la hauteur atteinte ou juste en dessous.
