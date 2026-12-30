@@ -2,6 +2,7 @@
 // Masse d'un joueur = 1, donc une force se lit comme une accélération (m/s²).
 import { rouler, propulser, belier, lasers, embarque, pilote, volant, piste, rouages, libre, VOIES } from './engins.js';
 import { danser, pieges, taper, sur, robotDanse, robotGrille } from './defis.js';
+import { arene, cogner, robotFin } from './finale.js';
 export const K = {
   G: 20, MARCHE: 26, COURSE: 37, V_MARCHE: 4.6, V_COURSE: 7.2,
   FREIN: 15,      // joueur qui ne fait rien : il est entraîné, même par un seul équipier
@@ -105,11 +106,15 @@ export class Sim {
   step(dt) {
     const Y = this.players.map(p => p.y); this.mobs = this.mob.filter(c => Y.some(y => Math.abs(y - c.y0) < 85));
     for (const p of this.players) p.near = (this.cases.get(Math.floor(p.y / 8)) || []).filter(c => { const r = c.br + 3 + (c.souffle || 0); const dx = c.x - p.x, dy = c.y - p.y, dz = c.z - p.z; return dx * dx + dy * dy + dz * dz < r * r; });
-    const h = dt / K.SUB; for (let s = 0; s < K.SUB; s++) this.sub(h); this.actions(dt);
+    const h = dt / K.SUB; for (let s = 0; s < K.SUB; s++) this.sub(h); this.actions(dt); arene(this, dt);
   }
+  // À la fin, on enlève les chaînes pour la bagarre. On les remet si la cordée continue à grimper.
+  delier() { this.links = []; for (const p of this.players) p.pend = 0; }
+  relier() { this.links = this.players.slice(1).map(() => ({ L: this.lmax, lam: 0, T: 0, P: null, w: 0 })); }
   // Reprend les grimpeurs et les engins d'une autre simulation du même niveau (quand la cordée change de taille).
   reprendre(old, av) {
-    this.t = old.t; this.battes = old.battes; av.forEach((q, i) => { const p = this.players[i]; if (q) for (const k of ['vx', 'vy', 'vz', 'in', 'k', 'ko', 'abri', 'batte', 'grab', 'g', 'ground', 'col', 'siege', 'place', 'vol']) p[k] = q[k]; });
+    this.t = old.t; this.battes = old.battes; av.forEach((q, i) => { const p = this.players[i]; if (q) for (const k of ['vx', 'vy', 'vz', 'in', 'k', 'ko', 'abri', 'batte', 'grab', 'g', 'ground', 'col', 'siege', 'place', 'vol', 'stat', 'vie', 'coups', 'roi']) p[k] = q[k]; });
+    this.but = old.but; this.fige = old.fige; if (old.fin) { this.fin = old.fin; if (!old.links.length) this.delier(); }
   }
   assommer(p, t) { if (p.abri > 0 || p.ko > 0) return false; if (p.siege >= 0) return false; p.ko = t; p.grab = null; if (p.sur >= 0) this.poser(p); return true; }
   poser(p) { const q = this.players[p.sur]; p.sur = -1; if (q) { q.par = -1; q.vx = p.vx + Math.sin(p.yaw) * 1.5; q.vz = p.vz + Math.cos(p.yaw) * 1.5; q.vy = p.vy + 1; } }
@@ -119,8 +124,9 @@ export class Sim {
       if (p.ko > 0) { p.ko -= dt; if (p.ko <= 0) { p.ko = 0; p.abri = 3; if (p.par >= 0) this.poser(P[p.par]); } } else p.abri -= dt; p.coup -= dt;
       const I = p.in, f = I.frappe && !p.fT, g = I.grab && !p.gT; p.fT = I.frappe; p.gT = I.grab; if (p.ko > 0 || p.siege >= 0) continue;
       if (!p.batte && !p.robot && this.level?.battes) for (const b of this.level.battes) if (Math.abs(b.y - p.y) < 1.2 && Math.hypot(b.x - p.x, b.z - p.z) < .9 && !(this.battes.get(b.i) > this.t)) { p.batte = 3; this.battes.set(b.i, this.t + 120); p.dit = 'batte'; break; }
+      if (this.fin) { if (f && p.batte > 0 && p.coup <= 0 && !p.grab) cogner(this, p); continue; }
       if (f && p.batte > 0 && p.coup <= 0 && !p.grab) { p.coup = .45; const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); let v = null, vd = 1.9; for (const q of P) if (q !== p && q.par < 0 && q.siege < 0) { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d < vd && Math.abs(q.y - p.y) < 1.3 && (dx * fx + dz * fz) / (d || 1) > .15) { v = q; vd = d; } }
-        if (v && this.assommer(v, 10)) { p.batte--; v.vx += fx * 3.5; v.vz += fz * 3.5; v.vy += 3; } }
+        if (v && this.assommer(v, 10)) { p.batte--; if (p.stat) p.stat.ko++; v.vx += fx * 3.5; v.vz += fz * 3.5; v.vy += 3; } }
       if (g && this.pendant(p)) ; /* remonter passe avant porter */ else if (g && p.sur >= 0) this.poser(p); else if (g && p.ground > 0 && p.par < 0) { let v = null, vd = 1.7; for (const q of P) if (q !== p && q.ko > 0 && q.par < 0 && q.sur < 0) { const d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); if (d < vd) { v = q; vd = d; } } if (v) { p.sur = v.i; v.par = p.i; } }
     }
   }
@@ -130,7 +136,7 @@ export class Sim {
     const P = this.players, cons = [];
     for (const p of P) { // 1. forces propres
       if (p.par >= 0) { p.jumpHeld = false; continue; } if (p.siege >= 0) continue; if (p.vol > 0) { p.vol -= h; p.vy -= K.G * (p.g || 1) * h; p.jumpHeld = p.in.jump; p.pend = 0; continue; }
-      p.sonne -= h; const I = p.ko > 0 || p.sonne > 0 ? VIDE : p.in, on = p.ground > 0;
+      p.sonne -= h; const I = p.ko > 0 || p.sonne > 0 || this.fige ? VIDE : p.in, on = p.ground > 0;
       if (p.col) p.g = p.col.g || 1; p.vy -= K.G * (p.g || 1) * h; p.noGrab -= h; p.coyote = on ? .1 : p.coyote - h; p.push = 0;
       const mag = Math.min(1, Math.hypot(I.x, I.z)), c0 = p.col, om = c0?.om || 0, bx = c0 ? c0.vx + (c0.tx || 0) + om * (p.z - c0.z) : 0, bz = c0 ? c0.vz + (c0.tz || 0) - om * (p.x - c0.x) : 0, gl = c0?.gl || 1;
       // Élan : on s'arrête net en lâchant les touches, et à l'atterrissage on ne garde que la vitesse voulue.
@@ -262,7 +268,7 @@ export class Sim {
     }
     p.grab = { c, n, l: [...l], aide: !p.in.grab }; p.tenu = 0; p.pend = 0; p.vx *= .3; p.vz *= .3;
   }
-  tension(i) { const l = this.links; return Math.max(i ? l[i - 1].T : 0, i < l.length ? l[i].T : 0); }
+  tension(i) { const l = this.links; return Math.max(l[i - 1]?.T || 0, l[i]?.T || 0); }
   // L'équipier qui pend au bout de la chaîne de p, s'il y en a un (le plus bas).
   pendant(p) { let v = null; for (const q of [this.players[p.i - 1], this.players[p.i + 1]]) if (q && q.pend > .15 && !q.grab && q.par < 0 && q.sauveur === p.i && (!v || q.y < v.y)) v = q; return v; }
   // Une seule touche : dit si elle doit tirer la chaîne. Sinon elle agrippe, grimpe ou porte.
@@ -320,6 +326,7 @@ export function chemin(sim, i, lead) {
   return l.route;
 }
 export function brain(sim, i, lead, route) {
+  if (sim.fin) return robotFin(sim, i);
   sim.players[i].robot = true; if (sim.level?.route === route) route = chemin(sim, i, lead); penser(sim, i, lead, route); const p = sim.players[i], I = p.in, c = route[p.k]?.c;
   if (i === lead) { const R = sim.players.map(rank), m = Math.max(...R), b = Math.min(...R), S = sim.sur_place ||= { m, b, t: sim.t }; if (m > S.m || b !== S.b || sim.players.some(q => q.siege >= 0)) { S.m = m; S.b = b; S.t = sim.t; } }
   if (!c || p.ground <= 0 || p.ko > 0 || p.par >= 0 || p.siege >= 0) return;

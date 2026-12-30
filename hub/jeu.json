@@ -19,7 +19,7 @@
     "Voiture et train partent dès qu'on avance : qui n'est pas à bord est traîné par la chaîne. Aucune barrière, et le train déraille au moindre choc.",
     "Tyrolienne : saute par-dessus les haies en gardant E pour te raccrocher. Grillages : passe quand les lasers s'éteignent.",
     "Raccourcis : un tuyau fin mène à un ascenseur à rythme ou à un mur géant, et vous rejoignez le chemin 100 à 150 m plus haut.",
-    "Chaque partie a sa propre tour, tirée au sort : l'ordre des thèmes et les épreuves changent."
+    "La tour est tirée au sort à chaque partie. En haut : les stats, puis plus de chaînes et une batte chacun (F). E pour se rattraper au bord. Le dernier resté en haut gagne."
   ],
   "commandes": [
     { "action": "Bouger", "ordinateur": "ZQSD ou les flèches", "telephone": "Le rond à gauche" },

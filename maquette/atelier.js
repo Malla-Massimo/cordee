@@ -24,13 +24,15 @@ export const LISTE = [
   ['Ça bouge', [
     ['tyro', 'Tyrolienne à haies', 'E pour t’accrocher. Espace par-dessus chaque haie, en gardant E.'], ['balancoires', 'Conteneurs qui se balancent', 'Saute quand ils se rapprochent.'], ['suspendus', 'Blocs suspendus', 'Saute quand le bloc revient.'], ['grues', 'Plateaux de grue', 'Saute au bon moment.'], ['fleche', 'Grue qui tourne', 'Reste dessus jusqu’au quai suivant.'], ['anneaux', 'Anneaux qui tournent', 'Monte, traverse, redescends.'], ['granderoue', 'Grande roue', 'Monte en bas, saute en haut.'], ['godets', 'Chaîne de godets', 'Monte en bas, saute en haut.'], ['contrepoids', 'Cages à contrepoids', 'La plus lourde descend.'], ['navette', 'Navette', 'Montez tous, elle décolle.']]],
   ['Grands sauts', [
-    ['drone', 'Drone, 50 m', 'E pour vous y accrocher tous, il monte tout droit.'], ['canon', 'Canon, 50 m', 'Montez tous dedans.'], ['catapulte', 'Trampoline géant, 50 m', 'Montez tous dessus.'], ['tremplins', 'Trampolines', 'Saute de l’un à la plateforme suivante.'], ['souffle', 'Soufflerie', 'Laisse-toi porter, puis avance.'], ['ventilos', 'Ventilateurs flottants', 'Plane de l’un à l’autre.']]]
+    ['drone', 'Drone, 50 m', 'E pour vous y accrocher tous, il monte tout droit.'], ['canon', 'Canon, 50 m', 'Montez tous dedans.'], ['catapulte', 'Trampoline géant, 50 m', 'Montez tous dessus.'], ['tremplins', 'Trampolines', 'Saute de l’un à la plateforme suivante.'], ['souffle', 'Soufflerie', 'Laisse-toi porter, puis avance.'], ['ventilos', 'Ventilateurs flottants', 'Plane de l’un à l’autre.']]],
+  ['La fin', [
+    ['sommet', 'Fête et bagarre au sommet', 'Les stats, puis chacun sa batte : F pour frapper, E pour te rattraper au bord. Le dernier en haut gagne.']]]
 ];
 const TOUT = LISTE.flatMap(g => g[1]), $ = i => document.getElementById(i), el = (n, o = {}, ...f) => { const e = Object.assign(document.createElement(n), o); e.append(...f); return e; };
 // Tous les endroits de la tour où l'on trouve une mécanique : d'où partir, et où elle finit.
 export function lieux(l, id) {
   const [k, x] = id.split(':'), R = l.route, L = [];
-  if (k === 'voie') l.voies.forEach((v, q) => { if (v.type === x) L.push({ k: v.a, fin: v.b, voie: q }); });
+  if (k === 'sommet') L.push({ k: R.length - 1, fin: 1e9 }); else if (k === 'voie') l.voies.forEach((v, q) => { if (v.type === x) L.push({ k: v.a, fin: v.b, voie: q }); });
   else if (['voiture', 'train', 'canon', 'catapulte', 'drone'].includes(k)) R.forEach((r, i) => { if (r.c.kind !== k || r.c.voie) return; if (!x) L.push({ k: i - 1, fin: i + 1 }); else for (const o of r.c.course.obst) if (o.t === x && o.s > 20 && o.s < r.c.course.L - 45) { L.push({ k: i - 1, fin: i + 1, c: r.c, o }); break; } });
   else for (const E of l.etapes) for (const [d, a, b] of E.sous || []) if (d === k) L.push({ k: reprise(l, a - 1), fin: b });
   return L;
@@ -67,6 +69,6 @@ export function ouvrir(A) { // A : ce que main.js nous prête
     avant() { if (lieu?.voie >= 0) { const p = A.sim().players[A.lead()], v = A.level().voies[lieu.voie]; p.fk = v.a; p.fv = lieu.voie; } },
     pas(dt) { // réussi, ou tombé trop bas : on le dit, et on recommence tout seul après une chute
       if (!lieu) return; const s = A.sim(), P = s.players, p = P[A.lead()], R = A.level().route, y = R[Math.max(0, lieu.k)].top, c = lieu.c;
-      if (!fait && (rank(p) >= lieu.fin && !p.voie && p.ground > 0 && p.siege < 0 || lieu.o && c.v === 1 && c.s > lieu.o.s + (lieu.o.l || 0) + 14)) { fait = true; A.note('Réussi ! Donne ton avis, ou passe à la suivante.', 5000); }
+      if (!fait && (s.fin?.ph === 3 || rank(p) >= lieu.fin && !p.voie && p.ground > 0 && p.siege < 0 || lieu.o && c.v === 1 && c.s > lieu.o.s + (lieu.o.l || 0) + 14)) { fait = true; A.note('Réussi ! Donne ton avis, ou passe à la suivante.', 5000); }
       const perdu = lieu.o ? c.v !== 1 && !fait : P.every(q => q.y < y - 16 && q.siege < 0 && !(q.vol > 0)); bas = perdu ? bas + dt : 0; if (bas > (lieu.o ? 2.6 : .8)) { lancer(); A.note('Raté, on recommence !', 1800); } } };
 }

@@ -3,6 +3,8 @@ import { build, nouvelle, spawnAt, reprise, poserSur } from './level.js';
 import { Vue, JOUEURS } from './render.js';
 import { Ligne } from './enligne.js';
 import { Son } from './son.js';
+import { Fete } from './fete.js';
+import { demander, BAGARRE, PODIUM } from './finale.js';
 const $ = i => document.getElementById(i), vue = new Vue($('c'));
 const ATELIER = window.ATELIER || new URLSearchParams(location.search).has('atelier') ? await import('./atelier.js') : null; let atelier = null; // le banc d'essai des mécaniques
 let mem = {}; try { mem = JSON.parse(localStorage.getItem('cordee') || '{}') || {}; } catch { }
@@ -23,7 +25,7 @@ function partir(zi = S.zi, k = null) { // k : reprendre sur cette plateforme
   if (S.mode === 'ligne') { ligne?.dire({ a: 'regler', bas: 1 }); return; } vue.noms = null; pic = 0;
   S.zi = zi; stag = haute = 0; basse = 1e9; gagne = false;
   if (S.mode === 'force') { sim = new Sim([{ t: 'b', x: 0, y: -.5, z: 0, hx: 300, hy: .5, hz: 4.5, m: mat(0) }], eq.length, (i, n) => [(i - (n - 1) / 2) * 2.6, .02, 0, ACT[eq[i]][1] * 1.571], 3.6); cam.x = 0; cam.y = 4; cam.z = 19; }
-  else { sim = new Sim(level.cols, S.n, k == null ? spawnAt(level, zi) : poserSur(level, k), S.lg, level); sim.players.forEach(p => p.k = k ?? level.etapes[zi].route); lead = Math.min(lead, S.n - 1); yaw = yawAuto(); place(1); }
+  else { const roi = sim?.level && sim.players.length === S.n ? sim.players.findIndex(p => p.roi) : -1; sim = new Sim(level.cols, S.n, k == null ? spawnAt(level, zi) : poserSur(level, k), S.lg, level); sim.players.forEach(p => { p.k = k ?? level.etapes[zi].route; p.roi = p.i === roi; }); lead = Math.min(lead, S.n - 1); yaw = yawAuto(); place(1); }
   if (vue.n !== sim.players.length) vue.persos(sim.players.length); vue.noeuds = null;
 }
 // La caméra se met derrière le grimpeur : face à la suite du chemin, ou face au bord s'il pend dans le vide.
@@ -34,11 +36,13 @@ const yawAuto = () => {
   else { const k = Math.max(0, rank(p)), R = l.route, V = p.voie ? chemin(sim, lead, lead) : R; if (R[k]?.c.gare && R[k + 1].c.course) { const P = R[k + 1].c.course.P; x = P.X[3] - p.x; z = P.Z[3] - p.z; } else { x = z = 0; [[1, .8], [2, 1], [3, .5]].forEach(([d, w]) => { const c = (V[k + d] || R[R.length - 1]).c, u = c.x - p.x, v = c.z - p.z, n = Math.hypot(u, v) || 1; x += u / n * w; z += v / n * w; }); } }
   return Math.hypot(x, z) < .2 ? yaw : Math.atan2(-x, -z);
 };
+// La fin : stats, fête, bagarre, podium.
+const fete = new Fete(vue.scene, { son, cadrer: a => { yaw = a; pitch = .34; libre = 0; }, nom: i => nomDe(i), couleur: i => JOUEURS[i][1], pret: () => { prendre(); T.frappe = true; setTimeout(() => T.frappe = false, 150); }, choisir: q => { if (S.mode === 'ligne') ligne.dire({ a: 'fin', q }); else if (q === 'tour') changer('On plie une nouvelle tour…', () => { tour(); partir(0); }); else demander(sim, q); } });
 let recul = 99, zoom = 1; const FINS = new Set(['dalle', 'etage', 'pale', 'planche', 'godet', 'cabine', 'cage', 'suspendu', 'mat', 'colonne', 'rouage', 'tuyau', 'balance', 'belier', 'surgi', 'piston', 'helice', 'bloc', 'os', 'grillage', 'fil', 'haie', 'auvent', 'toit', 'grille', 'rayon', 'pics']), gene = c => !(c.sol || c.boule || c.prise || c.grimpe || c.fant || FINS.has(c.kind) || c.mv?.f === 'port'); // ce qui peut cacher le grimpeur
 function place(k) {
   if (S.mode === 'force') { const m = sim.players.reduce((a, p) => a + p.x, 0) / sim.players.length; cam.tx += (m - cam.tx) * k; const L = innerWidth / innerHeight; cam.x = cam.tx + 2; cam.y = 5; cam.z = Math.max(13, 23 / Math.max(L, .5)); const cache = ($('force').offsetHeight + 24) / innerHeight; cam.ty = 5 - cam.z * Math.tan(Math.atan(4 / cam.z) + Math.atan(cache * Math.tan(vue.cam.fov * .00873))); cam.tz = 0; return; }
-  const p = sim.players[lead], tx = p.x, ty = p.y + 1, tz = p.z; cam.tx += (tx - cam.tx) * k; cam.ty += (ty - cam.ty) * k; cam.tz += (tz - cam.tz) * k;
-  zoom += ((p.pend > .3 || [sim.players[lead - 1], sim.players[lead + 1]].some(q => q?.pend > .3 && sim.players[q.sauveur] === p) ? .62 : p.siege >= 0 || p.vol > 0 ? 1.35 : 1) - zoom) * Math.min(1, k * .4); let D = (dist + sim.players.length * .28) * zoom; const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
+  const p = sim.players[fete.oeil(sim, lead)], tx = p.x, ty = p.y + 1, tz = p.z; cam.tx += (tx - cam.tx) * k; cam.ty += (ty - cam.ty) * k; cam.tz += (tz - cam.tz) * k;
+  zoom += ((p.pend > .3 || [sim.players[lead - 1], sim.players[lead + 1]].some(q => q?.pend > .3 && sim.players[q.sauveur] === p) ? .62 : p.siege >= 0 || p.vol > 0 ? 1.35 : sim.fin?.ph === BAGARRE ? 1.2 : 1) - zoom) * Math.min(1, k * .4); let D = (dist + sim.players.length * .28) * zoom; const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
   const ex = cam.tx + dx * D * .5, ey = cam.ty + dy * D * .5, ez = cam.tz + dz * D * .5, C = level.cols.filter(c => gene(c) && (c.x - ex) ** 2 + (c.y - ey) ** 2 + (c.z - ez) ** 2 < (c.br + D * .5 + .6) ** 2);
   let L = D; boucle: for (let s = 1.3; s < D; s += .3) for (const c of C) if (closest(c, cam.tx + dx * s, cam.ty + dy * s, cam.tz + dz * s).d < .3) { L = Math.max(1.7, s - .35); break boucle; }
   recul = L < recul ? recul + (L - recul) * Math.min(1, k * 2.2) : recul + (L - recul) * Math.min(1, k * .35); if (k === 1) recul = L; D = Math.min(D, recul);
@@ -47,34 +51,34 @@ function place(k) {
 function lire(p) {
   const I = p.in; p.robot = false; I.frappe = !!(T.KeyF || T.frappe); rank(p);
   let r = (T.KeyD || T.ArrowRight ? 1 : 0) - (T.KeyA || T.ArrowLeft ? 1 : 0) + touch.x, f = (T.KeyW || T.ArrowUp ? 1 : 0) - (T.KeyS || T.ArrowDown ? 1 : 0) - touch.z; const m = Math.max(1, Math.hypot(r, f)); r /= m; f /= m;
-  const y = p.siege >= 0 ? derriere(p) : yaw, s = Math.sin(y), c = Math.cos(y); I.x = r * c - f * s; I.z = -r * s - f * c; I.run = !!(T.ShiftLeft || T.ShiftRight) || Math.hypot(touch.x, touch.z) > .95; I.jump = !!(T.Space || T.jump); I.grab = !!(T.KeyE || T.KeyR || T.grab); I.haul = S.mode === 'force' ? I.grab : sim.tirer(p, I.grab); I.brace = I.grab && !I.haul && p.ground > 0 && Math.hypot(I.x, I.z) < .1; // E sans bouger : on s'accroche au sol et on tient bon
+  const y = p.siege >= 0 ? derriere(p) : yaw, s = Math.sin(y), c = Math.cos(y); I.x = r * c - f * s; I.z = -r * s - f * c; I.run = !!(T.ShiftLeft || T.ShiftRight) || Math.hypot(touch.x, touch.z) > .95; I.jump = !!(T.Space || T.jump); I.grab = !!(T.KeyE || T.KeyR || T.grab); I.haul = S.mode === 'force' ? I.grab : !sim.fin && sim.tirer(p, I.grab); I.brace = I.grab && !I.haul && p.ground > 0 && Math.hypot(I.x, I.z) < .1; // E sans bouger : on s'accroche au sol et on tient bon
 }
 function commandes() {
   const P = sim.players; if (S.mode === 'ligne') { lire(P[lead]); ligne.touches(P[lead].in); return; }
   if (S.mode === 'force') { P.forEach((p, i) => { const a = ACT[eq[i]] || ACT[2], I = p.in; I.x = a[1]; I.z = -p.z * 1.5 * Math.abs(a[1]); I.run = a[2] === 1; I.brace = a[2] === 2; }); return; }
-  atelier?.avant(); P.forEach((p, i) => { if (demo || (i !== lead && S.bots === 'suivent')) brain(sim, i, lead, level.route); });
+  atelier?.avant(); P.forEach((p, i) => { if (demo || (i !== lead && (S.bots === 'suivent' || sim.fin))) brain(sim, i, lead, level.route); });
   if (demo) return; const I = P[lead].in; lire(P[lead]);
-  if (S.bots !== 'suivent') P.forEach((q, i) => { if (i === lead) return; const J = q.in; J.jump = J.haul = J.run = J.grab = J.frappe = false; q.robot = true; J.x = J.z = 0; J.brace = S.bots === 'campent'; if (S.bots === 'contre') { J.x = -I.x; J.z = -I.z; } });
+  if (S.bots !== 'suivent' && !sim.fin) P.forEach((q, i) => { if (i === lead) return; const J = q.in; J.jump = J.haul = J.run = J.grab = J.frappe = false; q.robot = true; J.x = J.z = 0; J.brace = S.bots === 'campent'; if (S.bots === 'contre') { J.x = -I.x; J.z = -I.z; } });
 }
 let last = performance.now(), acc = 0, moy = 16, img = 0;
 function boucle(now) {
   if (window.cordee?.fige) return; requestAnimationFrame(boucle); const raw = now - last, dt = Math.min(.05, raw / 1000); last = now; acc = Math.min(acc + dt, .05);
   while (acc >= 1 / 60) { commandes(); sim.step(1 / 60); acc -= 1 / 60; }
-  son.image(sim, lead, cam, dt, { zone: S.mode === 'force' ? 'chantier' : level.zones[level.etapes[S.zi].zone].id, jambes: vue.P, sommet: gagne });
+  son.image(sim, fete.oeil(sim, lead), cam, dt, { zone: S.mode === 'force' ? 'chantier' : level.zones[level.etapes[S.zi].zone].id, jambes: vue.P, sommet: gagne });
   if (S.mode !== 'force') {
     const P = sim.players, p = P[lead], y = Math.max(0, Math.round(p.y)); let e = 0; level.etapes.forEach((E, i) => { if (p.y > E.base - 1) e = i; });
     if (level.etapes[e].zone !== level.etapes[S.zi].zone && p.ground > 0) { const m = e > S.zi; S.zi = e; if (m && S.mode === 'grimpe') note(`Nouveau thème : ${level.zones[level.etapes[e].zone].nom}`); peindre(); } else if (p.ground > 0) S.zi = e;
     if (!demo) { // tout se joue sur la hauteur : on garde le record, et la position pour reprendre plus tard
-      if (p.y > S.haut) S.haut = Math.min(3000, p.y); if (p.siege >= 0) pic = p.y; else if (p.ground > 0 || p.grab) { if (pic - p.y > 12) note(`Chute de ${Math.round(pic - p.y)} m. On remonte !`, 3500); pic = p.y; }
-      if ((sauv += dt) > 3) { sauv = 0; if (S.mode === 'grimpe' && P.some(q => q.ground > 0)) { const k = reprise(level, Math.max(0, rank(p))); if (k > 6 || S.graine === level.graine) Object.assign(S, { ici: k, icih: level.route[k].top, graine: level.graine }); } sauve(); }
+      if (p.y > S.haut) S.haut = Math.min(3000, p.y); if (p.siege >= 0) pic = p.y; else if (p.ground > 0 || p.grab) { if (pic - p.y > 12 && !sim.fin) note(`Chute de ${Math.round(pic - p.y)} m. On remonte !`, 3500); pic = p.y; }
+      if ((sauv += dt) > 3) { sauv = 0; if (S.mode === 'grimpe' && !sim.fin && P.some(q => q.ground > 0)) { const k = reprise(level, Math.max(0, rank(p))); if (k > 6 || S.graine === level.graine) Object.assign(S, { ici: k, icih: level.route[k].top, graine: level.graine }); } sauve(); }
       if (DITS[p.dit]) { note(DITS[p.dit], 3200); p.dit = ''; }
       if (p.dit === 'batte') { p.dit = ''; note('Une batte ! F pour assommer un équipier, 3 coups.', 4500); } if (p.ko > 1.5 && !p.vuKo) note('Assommé ! Tes équipiers peuvent te porter.', 3500); p.vuKo = p.ko > 0; $('b-frappe').hidden = !(p.batte > 0);
       if (p.sur < 0 && !p.ko && p.ground > 0 && P.some(q => q !== p && q.ko > 1.5 && q.par < 0 && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.7)) { if (!p.vuPorte) note('E pour porter ton équipier'); p.vuPorte = true; } else if (!P.some(q => q.ko > 0)) p.vuPorte = false;
     }
-    if (S.mode === 'grimpe' && !gagne && P.every(p => p.ground > 0 && p.y > level.haut - .3)) { gagne = true; note('3000 m ! Toute la cordée est au sommet.', 12000); }
+    gagne = !!sim.fin; if (gagne && sim.fin.ph !== PODIUM) stag = 0;
     atelier?.pas(dt); if (demo && !ATELIER) { // la démo suit la même règle que le jeu : une chute se remonte. Elle ne change de tour qu'au sommet, ou si les grimpeurs n'avancent plus du tout
-      stag += dt; const R = P.map(rank), m = Math.max(...R), b = Math.min(...R); if (m > haute || b < basse) { haute = m; basse = b; stag = 0; } if (stag > 120 || (gagne && stag > 12)) { const g = gagne; changer(g ? 'Au sommet ! Nouvelle tour…' : 'Démo suivante, nouvelle tour…', () => { if (!demo) return; tour(); partir(0); }); stag = -1e9; } }
-    libre += dt; const pd = P[lead].pend > .4; if (pd && libre > 1) pitch += (.12 - pitch) * Math.min(1, dt * 1.5); else if (!pd && libre > 4) pitch += (.3 - pitch) * Math.min(1, dt * .7); const roule = P[lead].siege >= 0 && libre > 1.2; if (roule) pitch += (.34 - pitch) * Math.min(1, dt); if (demo || roule || (pd && libre > 1) || (libre > 4 && Math.hypot(P[lead].vx, P[lead].vz) > 1.5)) { let d = (yawAuto() - yaw + 9.4248) % 6.2832 - 3.1416; yaw += d * Math.min(1, dt * (roule ? 3.4 : pd ? 2.2 : demo ? 1.4 : .9)); }
+      stag += dt; const R = P.map(rank), m = Math.max(...R), b = Math.min(...R); if (m > haute || b < basse) { haute = m; basse = b; stag = 0; } if (stag > 120 || (gagne && stag > 14)) { const g = gagne; changer(g ? 'Au sommet ! Nouvelle tour…' : 'Démo suivante, nouvelle tour…', () => { if (!demo) return; tour(); partir(0); }); stag = -1e9; } }
+    libre += dt; const pd = P[lead].pend > .4; if (pd && libre > 1) pitch += (.12 - pitch) * Math.min(1, dt * 1.5); else if (!pd && libre > 4) pitch += (.3 - pitch) * Math.min(1, dt * .7); const roule = P[lead].siege >= 0 && libre > 1.2; if (roule) pitch += (.34 - pitch) * Math.min(1, dt); if (!sim.fin && (demo || roule || (pd && libre > 1) || (libre > 4 && Math.hypot(P[lead].vx, P[lead].vz) > 1.5))) { let d = (yawAuto() - yaw + 9.4248) % 6.2832 - 3.1416; yaw += d * Math.min(1, dt * (roule ? 3.4 : pd ? 2.2 : demo ? 1.4 : .9)); }
     if (img % 5 === 0) geste(P, p); rythme(P, p);
     $('alt').textContent = y + ' m sur 3000'; $('zone').textContent = `Thème ${level.zones[level.etapes[e].zone].nom}` + (S.haut >= 1 ? `, record ${Math.round(S.haut)} m` : '');
   } else {
@@ -83,6 +87,7 @@ function boucle(now) {
     if (img % 6 === 0) { const M = 300; $('bg').style.width = Math.min(50, barre.g / M * 50) + '%'; $('bd').style.width = Math.min(50, barre.d / M * 50) + '%'; $('fg').textContent = 'Gauche ' + Math.round(barre.g); $('fd').textContent = 'Droite ' + Math.round(barre.d); const s = Math.abs(vu); $('verdict').textContent = s < .06 ? 'Les forces s’annulent : personne ne bouge.' : `La cordée part à ${vu > 0 ? 'droite' : 'gauche'} à ${s.toFixed(1).replace('.', ',')} m/s${s < 1 ? ', petit à petit.' : '.'}`; }
     if (Math.abs(sim.players.reduce((a, p) => a + p.x, 0) / sim.players.length) > 22) partir();
   }
+  fete.image(S.mode === 'force' ? {} : sim, lead, dt, { bilan: ligne?.prix, noms: ligne?.prix?.noms, chef: !ATELIER && (S.mode !== 'ligne' || ligne.moi === 0), suite: S.mode === 'ligne' ? sim.fin && sim.fin.pad?.y < level.haut - 9 : sim.but < level.haut - 1, demo });
   place(1 - Math.exp(-dt * 9)); vue.image(sim, dt, cam, lead, S.mode === 'force'); img++;
   if (raw < 400) moy += (raw - moy) * .04; if (S.qual === 'auto' && img > 90 && moy > 27 && (vue.qual > 0 || vue.ech > .5)) { if (vue.qual > 0) vue.qual--; else vue.ech -= .2; img = 0; moy = 16; vue.taille(innerWidth, innerHeight); }
 }
@@ -147,7 +152,7 @@ const choix = (id, list, cur, f) => { $(id).replaceChildren(...list.map(([k, t])
 function peindre() {
   choix('styles', [['papier', 'Papier'], ['cine', 'Cinéma']], S.style, k => { S.style = k; note('Changement de style…', 0); peindre(); setTimeout(() => { vue.construire(k, level); note(''); }, 40); });
   choix('qual', [['auto', 'Automatique'], ['haute', 'Haute'], ['legere', 'Légère']], S.qual, k => { S.qual = k; vue.qual = k === 'legere' ? 0 : 2; vue.ech = 1; vue.taille(innerWidth, innerHeight); img = 0; moy = 16; peindre(); });
-  const enl = S.mode === 'ligne'; choix('zones', level.zones.map((z, i) => [i, z.nom]), level.etapes[S.zi].zone, k => { demo = demo && k < 1; partir(level.zones[k].etape); peindre(); }); $('reprendre').hidden = !S.graine || S.ici < 1; $('reprendre').textContent = `Reprendre ma partie à ${Math.round(S.icih)} m`; $('h-partie').textContent = `Partie, tour n° ${level.graine}`;
+  const enl = S.mode === 'ligne'; choix('zones', [...level.zones.map((z, i) => [i, z.nom]), ['fin', 'Le sommet']], level.etapes[S.zi].zone, k => { if (k === 'fin') { demo = false; partir(level.etapes.length - 1, level.route.length - 1); peindre(); return; } demo = demo && k < 1; partir(level.zones[k].etape); peindre(); }); $('reprendre').hidden = !S.graine || S.ici < 1; $('reprendre').textContent = `Reprendre ma partie à ${Math.round(S.icih)} m`; $('h-partie').textContent = `Partie, tour n° ${level.graine}`;
   choix('bots', [['suivent', 'Suivent'], ['immobiles', 'Ne font rien'], ['campent', 'Se campent'], ['contre', 'Tirent à l’opposé']], S.bots, k => { S.bots = k; if (k !== 'suivent') prendre(); peindre(); });
   choix('pre', PRE.map((p, i) => [i, p[0]]), PRE.findIndex(p => p[1].join() === eq.join()), k => { eq = PRE[k][1].slice(); partir(); peindre(); });
   $('eq').replaceChildren(...eq.map((a, i) => { const b = document.createElement('button'), n = document.createElement('b'); n.textContent = JOUEURS[i][0]; b.id = 'eq-' + i; b.append(n, ACT[a][0]); b.addEventListener('click', () => { eq[i] = (eq[i] + 1) % ACT.length; peindre(); $('eq-' + i).focus(); }); return b; }));
@@ -167,7 +172,7 @@ const reglerSon = o => { Object.assign(S, o); son.regler({ musique: S.mus, effet
 $('v-mus').oninput = e => reglerSon({ mus: e.target.value / 100, muet: false }); $('v-eff').oninput = e => reglerSon({ eff: e.target.value / 100, muet: false }); $('b-son').onclick = e => { reglerSon({ muet: !S.muet }); e.target.blur(); }; peindreSon();
 addEventListener('keydown', e => { if (e.key?.toLowerCase() !== 'm' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target.matches?.('input') && e.target.type !== 'range')) return; reglerSon({ muet: !S.muet }); note(S.muet ? 'Son coupé. M pour le remettre.' : 'Son remis.'); });
 const JEU = /^(Key[WASDERF]|Arrow|Space|Shift|Digit[1-8])/;
-addEventListener('keydown', e => { if (S.mode === 'force' || e.ctrlKey || e.metaKey || e.altKey || !JEU.test(e.code) || (e.target.matches?.('input') && e.target.type !== 'range') || (e.code === 'Space' && e.target.matches?.('button'))) return; e.preventDefault(); const d = e.code.match(/Digit(\d)/); if (d) { if (S.mode === 'grimpe' && +d[1] <= S.n) { lead = d[1] - 1; demo = false; note(`Tu joues ${JOUEURS[lead][0]}`); } return; } if (e.code !== 'ShiftLeft') prendre(); T[e.code] = true; });
+addEventListener('keydown', e => { if (S.mode === 'force' || e.ctrlKey || e.metaKey || e.altKey || !JEU.test(e.code) || (e.target.matches?.('input') && e.target.type !== 'range') || (e.code === 'Space' && e.target.matches?.('button'))) return; e.preventDefault(); const d = e.code.match(/Digit(\d)/); if (d) { if (S.mode === 'grimpe' && +d[1] <= S.n && !(sim.fin?.ph === BAGARRE)) { lead = d[1] - 1; demo = false; note(`Tu joues ${JOUEURS[lead][0]}`); } return; } if (e.code !== 'ShiftLeft') prendre(); T[e.code] = true; });
 addEventListener('keyup', e => { T[e.code] = false; }); addEventListener('blur', () => { for (const k in T) T[k] = false; });
 let drag = null; const tourne = (x, y) => { yaw -= x * .0042; pitch = Math.min(1.25, Math.max(-.7, pitch + y * .0036)); libre = 0; };
 $('c').addEventListener('pointerdown', e => { if (S.mode === 'force') return; $('c').focus(); drag = [e.clientX, e.clientY, e.pointerId]; $('c').setPointerCapture(e.pointerId); });
@@ -181,4 +186,4 @@ document.querySelectorAll('[data-t]').forEach(b => { const k = b.dataset.t; b.ad
 addEventListener('resize', () => vue.taille(innerWidth, innerHeight));
 vue.qual = S.qual === 'legere' ? 0 : 2; vue.taille(innerWidth, innerHeight);
 Promise.race([document.fonts.load('700 34px Figtree'), new Promise(r => setTimeout(r, 1500))]).catch(() => { }).then(() => setTimeout(() => { vue.construire(S.style, level); vue.persos(S.n); partir(0); peindre(); if (ATELIER) atelier = ATELIER.ouvrir({ level: () => level, sim: () => sim, lead: () => lead, partir, demo: v => { demo = v; }, note, vue: () => { yaw = yawAuto(); place(1); } }), atelier.lancer(); else if (HUB) rejoindreHub(); else note('Démo automatique. Appuie sur une touche ou clique pour jouer.', 6000); requestAnimationFrame(t => { last = t; boucle(t); }); }, 30));
-window.cordee = { S, son, boucle, get ligne() { return ligne; }, get sim() { return sim; }, get atelier() { return atelier; }, vue, partir, cam, libre: v => { demo = v; }, joue: v => { demo = !v; }, avance: s => { for (let i = 0; i < s * 60; i++) { commandes(); sim.step(1 / 60); } for (let i = 0; i < 60; i++) { yaw = yawAuto(); place(1); vue.corde(sim, 1 / 60, S.mode === 'force' ? 500 : 0); } } };
+window.cordee = { S, son, boucle, get ligne() { return ligne; }, get sim() { return sim; }, get atelier() { return atelier; }, vue, partir, cam, libre: v => { demo = v; }, joue: v => { demo = !v; }, avance: s => { for (let i = 0; i < s * 60; i++) { commandes(); sim.step(1 / 60); } for (let i = 0; i < 60; i++) { if (!sim.fin) yaw = yawAuto(); place(1); vue.corde(sim, 1 / 60, S.mode === 'force' ? 500 : 0); } } };

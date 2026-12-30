@@ -25,7 +25,7 @@ wss.on('connection', ws => {
     const n = Date.now(); jetons = Math.min(200, jetons + (n - der) * .12); der = n; if (--jetons < 0) return ws.close(1008); // au plus 120 messages par seconde
     let d; try { d = JSON.parse(brut); } catch { return; } if (!d || typeof d !== 'object') return;
     if (d.a === 'ping') return ws.send(JSON.stringify({ a: 'pong', i: +d.i || 0 }));
-    if (moi) { if (d.a === 'in') salle.touches(moi, d); else if (d.a === 'regler') salle.regler(moi, d); else if (d.a === 'quitter') { salle.sortir(moi); moi = salle = null; } return; }
+    if (moi) { if (d.a === 'in') salle.touches(moi, d); else if (d.a === 'regler') salle.regler(moi, d); else if (d.a === 'fin') salle.choisir(moi, d.q); else if (d.a === 'quitter') { salle.sortir(moi); moi = salle = null; } return; }
     if (d.a === 'creer') { if (!deLaPlace()) return erreur('Le serveur est plein, réessaie plus tard.'); salle = new Salle(code()); salles.set(salle.code, salle); }
     else if (d.a === 'rejoindre') { salle = salles.get(String(d.code || '').toUpperCase().trim()); if (!salle) return erreur('Aucune partie avec ce code.');
       const old = d.jeton && salle.membres.find(m => m.jeton === d.jeton); if (old) { const w = old.ws; old.ws = ws; moi = old; if (w && w !== ws) w.close(4000); return salle.infos(); }

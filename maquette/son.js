@@ -94,7 +94,7 @@ export class Son {
     Object.assign(g, { x: p.x, y: p.y, z: p.z, air: sol || p.grab ? 0 : g.air + dt, vy: sol || p.grab || saut ? 0 : Math.min(g.air ? g.vy : 0, p.vy), sol: sol && libre || p.siege >= 0, grab: p.grab?.c, pend: p.pend, reb: p.rebond, vol: p.vol, ko: p.ko, coup: p.coup, son: p.sonne, ng: p.noGrab, his: p.hisse, bat: p.batte });
   }
   chaine(sim) { // elle claque quand elle se tend d'un coup, et cliquette quand on la remonte
-    const P = sim.players; sim.links.forEach((e, i) => { const q = this.L[i], a = P[i], b = P[i + 1], o = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
+    const P = sim.players; sim.links.forEach((e, i) => { const q = this.L[i], a = P[i], b = P[i + 1]; if (!q) return; const o = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
       if (e.T > 60 && q.T < 12) this.jouer('tension', o, .4); const tire = a.monte || b.monte || a.in.haul || b.in.haul; if (tire && e.L < q.L - 1e-4 && e.L > q.L - .5) { q.m += q.L - e.L; if (q.m > .24) { q.m = 0; this.jouer('maillon', o, .4); } } q.L = e.L; q.T += (e.T - q.T) * .2; });
   }
   suivi(c) { let e = this.E.get(c); if (!e) this.E.set(c, e = { v: c.v, s: c.s, choc: c.choc || 0, ln: c.ln, bon: 0, x: Math.floor(c.danse ? (c.w8 - c.danse.t0) / c.danse.pas : 0) }); return e; }
