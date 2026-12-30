@@ -1,6 +1,6 @@
 # Cordée
 
-Jeu d'escalade en 3D dans le navigateur : 2 à 8 grimpeurs enchaînés montent une tour de papier de 3000 m, à travers dix thèmes. Lasers, blocs qui tournent, treillis d'os, soufflerie, canon, trampolines géants, et des trajets en voiture ou en train. Chaque partie a sa propre tour, tirée au sort : l'ordre des thèmes, le chemin, les épreuves et les routes changent. Pas de point de reprise : après une longue chute, un parachute ramène vers une plateforme plus bas.
+Jeu d'escalade en 3D dans le navigateur : 2 à 8 grimpeurs enchaînés montent une tour de papier de 3000 m, à travers dix thèmes. Lasers, blocs qui tournent, treillis d'os, soufflerie, canon, trampolines géants, et des trajets en voiture ou en train. Chaque partie a sa propre tour, tirée au sort : l'ordre des thèmes, le chemin, les épreuves et les routes changent. Pas de point de reprise : après une chute, on remonte de là où l'on est tombé.
 
 ## Le mettre sur le Hub
 

@@ -12,13 +12,13 @@
   "enCours": true,
   "but": "Amenez toute la cordée à la hauteur choisie. Au sommet, c'est 3000 m.",
   "regles": [
-    "Une chaîne vous relie, en file. Attends les autres avant de sauter, et campe-toi avec C si quelqu'un tombe.",
+    "Une chaîne vous relie, en file. Quelqu'un tombe ou se fait balayer ? Maintiens E tout de suite pour t'accrocher, sinon tout le monde suit.",
     "Tu pends dans le vide ? Maintiens E pour remonter. Un équipier pend ? Maintiens E, il remonte plus vite.",
-    "On ne meurt jamais et on ne réapparaît pas. Après une longue chute, un parachute vous ramène vers une plateforme plus bas.",
-    "Trampoline géant et canon : ils partent quand toute la cordée est dessus, et vous montent de 20 m d'un coup.",
-    "Voiture : le premier monté conduit. Train : décidez ensemble de la voie. Aucune barrière : on peut tomber, et un choc fait dérailler le train. La suite se fait à pied.",
-    "Grues, grande roue, rouages : restez dessus et sautez au bon moment. Sur les ventilos, vous flottez de l'un à l'autre.",
-    "Aux panneaux, choisissez votre chemin : le raccourci est plus raide, l'autre plus tranquille.",
+    "On ne meurt jamais et on ne réapparaît pas : une chute se finit sur ce qu'il y a plus bas, et on remonte.",
+    "Plateforme à rythme : montez tous, puis la bonne touche dans le cercle. Une seule erreur et toute la cordée est balayée.",
+    "Voiture et train partent dès qu'on avance : qui n'est pas à bord est traîné par la chaîne. Aucune barrière, et le train déraille au moindre choc.",
+    "Tyrolienne : saute par-dessus les haies en gardant E pour te raccrocher. Grillages : passe quand les lasers s'éteignent.",
+    "Raccourcis : un tuyau fin mène à un ascenseur à rythme ou à un mur géant, et vous rejoignez le chemin 100 à 150 m plus haut.",
     "Chaque partie a sa propre tour, tirée au sort : l'ordre des thèmes et les épreuves changent."
   ],
   "commandes": [
@@ -27,8 +27,7 @@
     { "action": "Courir", "ordinateur": "Maj", "telephone": "Pousser le rond à fond" },
     { "action": "Conduire, ou se pencher dans le train", "ordinateur": "ZQSD, Maj pour foncer", "telephone": "Le rond à gauche" },
     { "action": "Sauter, ou se hisser", "ordinateur": "Espace", "telephone": "Sauter" },
-    { "action": "S'agripper, grimper à la chaîne, remonter ou porter un équipier", "ordinateur": "E", "telephone": "Saisir" },
-    { "action": "Se camper pour tenir bon", "ordinateur": "C", "telephone": "Camper" },
+    { "action": "S'accrocher, tenir bon, grimper à la chaîne, remonter ou porter un équipier", "ordinateur": "E", "telephone": "Saisir" },
     { "action": "Frapper avec une batte", "ordinateur": "F", "telephone": "Frapper" }
   ],
   "options": [
