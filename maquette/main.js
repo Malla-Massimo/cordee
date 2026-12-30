@@ -182,6 +182,8 @@ const reglerSon = o => { Object.assign(S, o); son.regler({ musique: S.mus, effet
 $('v-mus').oninput = e => reglerSon({ mus: e.target.value / 100, muet: false }); $('v-eff').oninput = e => reglerSon({ eff: e.target.value / 100, muet: false }); $('b-son').onclick = e => { reglerSon({ muet: !S.muet }); e.target.blur(); }; peindreSon();
 addEventListener('keydown', e => { if (e.key?.toLowerCase() !== 'm' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target.matches?.('input') && e.target.type !== 'range')) return; reglerSon({ muet: !S.muet }); note(S.muet ? 'Son coupé. M pour le remettre.' : 'Son remis.'); });
 const JEU = /^(Key[WASDERF]|Arrow|Space|Shift|Digit[1-8])/;
+// Un bouton cliqué ne garde pas le clavier : Espace doit rester au jeu, pas rouvrir le panneau.
+addEventListener('mousedown', e => { if (!e.target.closest?.('button')) return; e.preventDefault(); document.activeElement?.blur?.(); });
 addEventListener('keydown', e => { if (S.mode === 'force' || e.ctrlKey || e.metaKey || e.altKey || !JEU.test(e.code) || (e.target.matches?.('input') && e.target.type !== 'range') || (e.code === 'Space' && e.target.matches?.('button'))) return; e.preventDefault(); const d = e.code.match(/Digit(\d)/); if (d) { if (S.mode === 'grimpe' && +d[1] <= S.n && !(sim.fin?.ph === BAGARRE)) { lead = d[1] - 1; demo = false; note(`Tu joues ${JOUEURS[lead][0]}`); } return; } if (e.code !== 'ShiftLeft') prendre(); T[e.code] = true; });
 addEventListener('keyup', e => { T[e.code] = false; }); addEventListener('blur', () => { for (const k in T) T[k] = false; });
 let drag = null; const tourne = (x, y) => { yaw -= x * .0042; pitch = Math.min(1.25, Math.max(-.7, pitch + y * .0036)); libre = 0; };
