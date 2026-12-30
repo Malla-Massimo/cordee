@@ -10,7 +10,7 @@ let level = build(+new URLSearchParams(location.search).get('tour') || nouvelle(
 function tour(g = nouvelle()) { if (g !== level.graine) { level = build(g); vue.construire(S.style, level); vue.persos(sim.players.length); vue.noeuds = null; } return level; }
 const changer = (t, f) => { note(t, 0); setTimeout(() => { f(); peindre(); note(''); }, 40); }; // le message s'affiche avant que la page se fige un instant
 const sauve = () => { try { localStorage.setItem('cordee', JSON.stringify({ rendu: S.style, qual: S.qual, n: S.n, lg: S.lg, bots: S.bots, nom: S.nom, haut: S.haut, ici: S.ici, icih: S.icih, graine: S.graine })); } catch { } };
-let sim, lead = 0, demo = true, yaw = 0, pitch = .3, dist = 9, libre = 0, vu = 0, pic = 0, sauv = 0, stag = 0, haute = 0, gagne = false; const cam = { x: 0, y: 5, z: 20, tx: 0, ty: 0, tz: 0 }, T = {}, touch = { x: 0, z: 0 };
+let sim, lead = 0, demo = true, yaw = 0, pitch = .3, dist = 9, libre = 0, vu = 0, pic = 0, sauv = 0, stag = 0, haute = 0, basse = 0, gagne = false; const cam = { x: 0, y: 5, z: 20, tx: 0, ty: 0, tz: 0 }, T = {}, touch = { x: 0, z: 0 };
 
 const ACT = [['◀ court', -1, 1], ['◀ marche', -1, 0], ['immobile', 0, 0], ['campé', 0, 2], ['marche ▶', 1, 0], ['court ▶', 1, 1]];
 const PRE = [['4 contre 4', [1, 1, 1, 1, 4, 4, 4, 4]], ['4 contre 4, un qui court', [1, 1, 1, 1, 4, 4, 4, 5]], ['7 contre 1 immobile', [2, 4, 4, 4, 4, 4, 4, 4]], ['2 contre 1 campé', [3, 4, 4]], ['7 contre 1 campé', [3, 4, 4, 4, 4, 4, 4, 4]]];
@@ -18,7 +18,7 @@ let eq = PRE[0][1].slice();
 
 function partir(zi = S.zi, k = null) { // k : reprendre sur cette plateforme
   if (S.mode === 'ligne') { ligne?.dire({ a: 'regler', bas: 1 }); return; } vue.noms = null; pic = 0;
-  S.zi = zi; stag = haute = 0; gagne = false;
+  S.zi = zi; stag = haute = 0; basse = 1e9; gagne = false;
   if (S.mode === 'force') { sim = new Sim([{ t: 'b', x: 0, y: -.5, z: 0, hx: 300, hy: .5, hz: 4.5, m: mat(0) }], eq.length, (i, n) => [(i - (n - 1) / 2) * 2.6, .02, 0, ACT[eq[i]][1] * 1.571], 3.6); cam.x = 0; cam.y = 4; cam.z = 19; }
   else { sim = new Sim(level.cols, S.n, k == null ? spawnAt(level, zi) : poserSur(level, k), S.lg, level); sim.players.forEach(p => p.k = k ?? level.etapes[zi].route); lead = Math.min(lead, S.n - 1); yaw = yawAuto(); place(1); }
   if (vue.n !== sim.players.length) vue.persos(sim.players.length); vue.noeuds = null;
@@ -68,7 +68,8 @@ function boucle(now) {
       if (p.sur < 0 && !p.ko && p.ground > 0 && P.some(q => q !== p && q.ko > 1.5 && q.par < 0 && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1.7)) { if (!p.vuPorte) note('E pour porter ton équipier'); p.vuPorte = true; } else if (!P.some(q => q.ko > 0)) p.vuPorte = false;
     }
     if (S.mode === 'grimpe' && !gagne && P.every(p => p.ground > 0 && p.y > level.haut - .3)) { gagne = true; note('3000 m ! Toute la cordée est au sommet.', 12000); }
-    if (demo) { stag += dt; const m = Math.max(...P.map(rank)); if (m > haute) { haute = m; stag = 0; } if (stag > 40 || (gagne && stag > 12)) { if (gagne) tour(); partir(gagne ? 0 : S.zi); } }
+    if (demo) { // la démo suit la même règle que le jeu : une chute se remonte. Elle ne change de tour qu'au sommet, ou si les grimpeurs n'avancent plus du tout
+      stag += dt; const R = P.map(rank), m = Math.max(...R), b = Math.min(...R); if (m > haute || b < basse) { haute = m; basse = b; stag = 0; } if (stag > 120 || (gagne && stag > 12)) { const g = gagne; changer(g ? 'Au sommet ! Nouvelle tour…' : 'Démo suivante, nouvelle tour…', () => { if (!demo) return; tour(); partir(0); }); stag = -1e9; } }
     libre += dt; const pd = P[lead].pend > .4; if (pd && libre > 1) pitch += (.12 - pitch) * Math.min(1, dt * 1.5); else if (!pd && libre > 4) pitch += (.3 - pitch) * Math.min(1, dt * .7); const roule = P[lead].siege >= 0 && libre > 1.2; if (roule) pitch += (.34 - pitch) * Math.min(1, dt); if (demo || roule || (pd && libre > 1) || (libre > 4 && Math.hypot(P[lead].vx, P[lead].vz) > 1.5)) { let d = (yawAuto() - yaw + 9.4248) % 6.2832 - 3.1416; yaw += d * Math.min(1, dt * (roule ? 3.4 : pd ? 2.2 : demo ? 1.4 : .9)); }
     if (img % 5 === 0) geste(P, p);
     $('alt').textContent = y + ' m sur 3000'; $('zone').textContent = `Thème ${level.zones[level.etapes[e].zone].nom}` + (S.haut >= 1 ? `, record ${Math.round(S.haut)} m` : '');

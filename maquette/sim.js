@@ -327,7 +327,7 @@ export function brain(sim, i, lead, route) {
 }
 // Traverser une épreuve posée sur un long couloir : renvoie faux quand on est au bout.
 function defiler(sim, p, c, nb, go) {
-  const I = p.in, t = sim.t, L = q => (q.x - c.x) * c.m[0] + (q.z - c.z) * c.m[6], l = L(p), w = (p.x - c.x) * c.m[2] + (p.z - c.z) * c.m[8], W = (a, b, m = 1) => go(c.x + c.m[0] * a + c.m[2] * b, c.z + c.m[6] * a + c.m[8] * b, m), fin = c.hx - 1.3; if (l > fin) return false;
+  const I = p.in, t = sim.t, L = q => (q.x - c.x) * c.m[0] + (q.z - c.z) * c.m[6], l = L(p), w = (p.x - c.x) * c.m[2] + (p.z - c.z) * c.m[8], W = (a, b, m = 1) => go(c.x + c.m[0] * a + c.m[2] * b, c.z + c.m[6] * a + c.m[8] * b, m), fin = c.hx - 1.3; if (l > fin || c.lasers && !c.jalons && nb.some(q => rank(q) > rank(p))) return false; // au bout, ou un voisin est déjà passé : on le rejoint
   if (nb.some(q => q.siege < 0 && !(L(q) > l - 2.6) && Math.hypot(q.x - p.x, q.z - p.z) > Math.min(3.3, sim.lmax - 1.5))) return true; // attendre celui de derrière
   const bouge = v => { if (v) W(l + v, cl(w, -c.hz + .8, c.hz - .8)); return true; };
   if (c.jalons) { const j = c.jalons.find(j => j[0] > l + .25 && !(j[0] - l < .9 && Math.abs(j[1] - w) < .3 && false)); if (j) { const pr = c.jalons.filter(q => q[0] <= l + .25).at(-1), mur = c.jalons.indexOf(j) % 2 === 1; W(mur ? j[0] + .2 : j[0] + .1, j[1]); if (mur && Math.abs(w - j[1]) > .55) W(Math.min(l, j[0] - 1.5), j[1]); if (tick8(sim)) I.jump = Math.hypot(p.vx, p.vz) < .6 && !mur; if (!(c.lasers && c.lasers[0][0] - l < 1.6)) return true; } }
@@ -392,7 +392,7 @@ function penser(sim, i, lead, route) {
   if (isLead) {
     if (k >= route.length - 1) return;
     const cl8 = cur.c.fragile ? () => true : cur.c.defile ? q => rank(q) > k || (q.x - cur.c.x) * cur.c.m[0] + (q.z - cur.c.z) * cur.c.m[6] > cur.c.hx - 2.2 : cur.c.cloture ? q => (q.x - cur.c.x) * cur.c.m[0] + (q.z - cur.c.z) * cur.c.m[6] > 0 : () => true, passe = !cur.c.cloture || cl8(p); // se regrouper avant de repartir
-    if (passe && (cur.c.kind === 'long' && !cur.c.pend || cur.c.kind === 'pad' || cur.c.defile || cur.c.kind === 'gare') && P.some(q => !(q.ko > 0) && (rank(q) < k || rank(q) === k && !cl8(q))) || !cur.c.fragile && P.some(q => rank(q) < k - 3 && !(q.ko > 0))) { const q = near(nxt, p, .6), e = near(cur, { x: q[0], z: q[1] }, .9); if (!P.some(o => o !== p && Math.hypot(o.x - e[0], o.z - e[1]) < .6)) go(e[0], e[1], .8); return; }
+    if (passe && (cur.c.kind === 'long' && !cur.c.pend || cur.c.kind === 'pad' || cur.c.defile || cur.c.kind === 'gare') && P.some(q => q !== p && !(q.ko > 0) && (rank(q) < k || rank(q) === k && !cl8(q))) || !cur.c.fragile && P.some(q => rank(q) < k - 3 && !(q.ko > 0))) { const q = near(nxt, p, .6), e = near(cur, { x: q[0], z: q[1] }, .9); if (!P.some(o => o !== p && Math.hypot(o.x - e[0], o.z - e[1]) < .6)) go(e[0], e[1], .8); return; }
     if (!cur.c.fragile && !cur.c.plane && nb.some(q => rank(q) < k - 1 || (rank(q) < k && Math.hypot(q.x - p.x, q.z - p.z) > 3.2))) { const q = near(nxt, p, .6), e = near(cur, { x: q[0], z: q[1] }, .9); go(e[0], e[1], .8); return; }
   } else {
     const d = Math.hypot(f.x - p.x, f.z - p.z);
