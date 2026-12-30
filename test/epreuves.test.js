@@ -45,3 +45,10 @@ test('en ligne, toute la cordée est sur la même tour, et recommencer en tire u
   lire(); const g = S.level.graine; for (const c of cl) { assert.equal(c.level.graine, g); assert.equal(c.level.cols.length, S.level.cols.length); assert.ok(Math.abs(c.sim.players[0].y - S.sim.players[0].y) < .1); }
   S.regler(S.membres[0], { bas: 1 }); lire(); assert.notEqual(S.level.graine, g); for (const c of cl) assert.equal(c.level.graine, S.level.graine);
 });
+test('les wagons restent sur les rails : sur leur voie, attelés, et dans l’axe de la piste', async () => {
+  const { wagon, piste, W, VOIES } = await import('../maquette/engins.js'), k = trouve('train'), c = R[k].c, s = new Sim(lv.cols, 4, poserSur(lv, k - 1), 5, lv); s.players.forEach(p => p.k = k - 1); let vu = 0, poses = 0;
+  for (let t = 0; t < 60 * 60 && c.v !== 2; t++) { s.players.forEach((p, i) => brain(s, i, 0, R, true)); s.step(1 / 60); if (c.v !== 1 || c.s < 12) continue; const w = W.map(q => wagon(c, q));
+    w.forEach((o, j) => { if (j) { const e = Math.hypot(o.x - w[j - 1].x, o.z - w[j - 1].z) - (W[j] - W[j - 1]); assert.ok(Math.abs(e) < .8, `attelage ${e}`); } const q = piste(c.course.P, c.s - W[j], 0, 0, {}), u = -(o.x - q.x) * q.tz + (o.z - q.z) * q.tx, d = Math.min(...VOIES.map(v => Math.abs(v - u))); vu++; if (d < .15) { poses++; assert.ok(o.tx * q.tx + o.tz * q.tz > .8); } }); }
+  assert.equal(c.v, 2); assert.ok(poses / vu > .6, `${poses} sur ${vu}`);
+});
+test('chaque route de voiture a au moins quinze obstacles, dont des trous à contourner', () => { for (const g of [1, 2, 3]) for (const c of build(g).cols) if (c.kind === 'voiture') { const O = c.course.obst; assert.ok(O.filter(o => o.t !== 'rampe').length >= 15); assert.ok(O.some(o => o.t === 'trou' && o.u0 > -4 && o.u1 < 4)); } });

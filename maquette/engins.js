@@ -13,8 +13,16 @@ export function piste(P, s, u, h, o) { // point à la distance s, décalé de u 
 const Q = {}, Q2 = {};
 // Où s'assoit chacun : [en avant, sur le côté, hauteur].
 const PLACES = { voiture: [[.35, -.5, .62], [.35, .5, .62], [-.75, -.55, .72], [-.75, .55, .72], [-1.5, -.55, .72], [-1.5, .55, .72], [-2.15, -.55, .72], [-2.15, .55, .72]], train: [[0, -.0, .55], [-2.5, -.42, .5], [-2.5, .42, .5], [-4.9, -.42, .5], [-4.9, .42, .5], [-7.3, -.42, .5], [-7.3, .42, .5], [-.9, .0, .55]] };
-const retard = (c, k) => c.kind === 'train' ? (c.vu || 0) * k / 13 : 0; // les wagons suivent la locomotive avec un temps de retard
-export const wagon = (c, k) => piste(c.course.P, c.s - k, c.u - retard(c, k), c.h, {});
+// La locomotive laisse une trace (écart et hauteur) tous les demi-mètres : chaque wagon repasse exactement là où elle est passée.
+const noter = (c, s, u, h) => { const T = c.trace ||= [], a = Math.max(0, Math.floor(c.su ?? s * 2) + 1), b = Math.floor(s * 2); for (let i = a; i <= b; i++) T[i] = [u, h]; c.su = b; };
+const poser = c => { const T = c.trace = []; c.su = Math.floor(c.s * 2); for (let i = 0; i <= c.su; i++) T[i] = [c.u, 0]; }; // tout le train aligné sur sa voie
+const suit = (c, k, o) => { const s = c.s - k; if (k <= 0) return piste(c.course.P, s, c.u + (c.vs > 3 ? c.vu / c.vs * -k : 0), c.h, o); const q = Math.max(0, s * 2), i = Math.floor(q), f = q - i, T = c.trace || [], N = [c.u, c.h], a = T[i] || N, b = i + 1 > c.su ? N : T[i + 1] || N; return piste(c.course.P, s, mix(a[0], b[0], f), mix(a[1], b[1], f), o); };
+const E1 = {}, E2 = {};
+export function wagon(c, k, o = {}) { // deux essieux posés sur les rails : ils donnent la place, le cap et la pente de la caisse
+  if (c.kind !== 'train') return piste(c.course.P, c.s - k, c.u, c.h, o);
+  const a = suit(c, k - .85, E1), b = suit(c, k + .85, E2), x = a.x - b.x, z = a.z - b.z, l = Math.hypot(x, z) || 1; o.x = (a.x + b.x) / 2; o.y = (a.y + b.y) / 2; o.z = (a.z + b.z) / 2; o.tx = x / l; o.tz = z / l; o.p = (a.y - b.y) / l; return o;
+}
+export const W = [0, 2.5, 4.9, 7.3]; // recul de chaque élément du train
 export const embarque = c => piste(c.course.P, 0, 0, 0, {}); // là où l'on monte
 
 const plancher = (C, s, u) => { for (const o of C.obst) if (o.t === 'rampe' && s >= o.s && s <= o.s + o.l && Math.abs(u - o.u) < o.d / 2 + .3) return (s - o.s) * o.k; return 0; };
@@ -25,12 +33,15 @@ export const pale = (o, u, h, t, hw) => { // une pale d'éolienne passe-t-elle l
 // Le pilote automatique : pour les équipiers de la maquette, et si le conducteur est parti ou assommé.
 export const glisse = (o, t) => o.a * Math.sin(o.om * t + o.ph); // un bloc qui traverse la route sans arrêt
 const libre = (C, s) => C.obst.find(o => o.f != null && o.s - s > -1.5)?.f ?? 1; // la voie dégagée au prochain rang
+// Où reposer la voiture : un bout de route plein, sans rien juste devant.
+const reposer = (C, s) => { for (; s > DEPART.voiture; s--) if (!C.obst.some(o => o.t === 'trou' || o.t === 'rampe' ? o.s < s + 5 && o.s + o.l > s - 2 : Math.abs(o.s - s - 1.5) < 4.5)) return s; return DEPART.voiture; };
 export function pilote(c, t) {
   const C = c.course, r = { av: 1, u: 0, saut: false }, hw = LARGE[c.kind];
   if (c.kind === 'train') { r.ln = libre(C, c.s); r.u = VOIES[r.ln]; r.saut = C.obst.some(o => o.t === 'barre' && o.s - c.s < 5.6 && o.s - c.s > 1.5); return r; }
   for (const o of C.obst) {
     const d = o.s - c.s; if (d > 17 || d < -(o.l || 1.5) - 2) continue;
     if (o.t === 'rampe') { r.u = o.u; break; }
+    if (o.v != null) { r.u = o.v; break; } // le passage prévu
     if (o.t === 'trou') { if (o.u0 > -9 || o.u1 < 9) { r.u = o.u0 <= -hw ? (o.u1 + hw) / 2 + .3 : (o.u0 - hw) / 2 - .3; break; } continue; }
     if (o.t === 'bloc') { r.u = o.u > 0 ? o.u - 2.95 : o.u + 2.95; break; }
     if (o.t === 'glisse') { const u = glisse(o, t + Math.max(0, d) / Math.max(5, c.vs)); r.u = u > 0 ? Math.max(-2.7, u - 3) : Math.min(2.7, u + 3); break; }
@@ -51,7 +62,7 @@ export function rouler(sim, c, h) {
   for (const p of P) if (p.siege === c.i) bord.push(p);
   c.abri -= h; c.choc = Math.max(0, (c.choc || 0) - h);
   if (c.v === 0) { // à l'arrêt, on embarque
-    c.s = DEPART[c.kind]; c.u = c.vs = c.vu = c.h = c.vh = 0; c.ln = 1; if (train) c.u = VOIES[1]; piste(C.P, 0, 0, 0, Q);
+    c.s = DEPART[c.kind]; c.u = c.vs = c.vu = c.h = c.vh = 0; c.ln = 1; if (train) { c.u = VOIES[1]; poser(c); } piste(C.P, 0, 0, 0, Q);
     for (const p of P) if (p.siege < 0 && p.par < 0 && !(p.vol > 0) && Math.abs(p.y - Q.y) < 1.7 && Math.abs((p.x - Q.x) * Q.tx + (p.z - Q.z) * Q.tz - 1.9) < 3 && Math.abs((p.x - Q.x) * -Q.tz + (p.z - Q.z) * Q.tx) < 3) { asseoir(sim, p, c); bord.push(p); }
     c.w8 = bord.length ? c.w8 + h : 0; if (bord.length && (bord.length >= P.length && c.w8 > .8 || c.w8 > 25)) { c.v = 1; c.w8 = 0; c.cp = c.s; }
   } else if (c.v === 1 || c.v === 4) {
@@ -66,25 +77,25 @@ export function rouler(sim, c, h) {
       if (!train) c.vu += cl(la * 8 - c.vu, -40 * h, 40 * h);
       if (js && js >= Math.ceil(nv / 2)) { c.vh = 7; c.h += .05; for (const p of bord) p.sautT = -9; }
     }
-    if (train && c.v === 1) c.vu += cl(cl((VOIES[c.ln] - c.u) * 8, -9, 9) - c.vu, -75 * h, 75 * h);
+    if (train && c.v === 1) c.vu += cl(cl((VOIES[c.ln] - c.u) * 7, -8, 8) - c.vu, -60 * h, 60 * h);
     c.s = Math.max(1, c.s + c.vs * h); c.u += c.vu * h; const s2 = plancher(C, c.s, c.u);
     if (c.v === 1) {
-      if (pose && c.vh <= 0) { const tr = trou(C, c.s, c.u); if (tr) { c.v = 4; c.w8 = 0; c.cp = Math.max(DEPART[c.kind], tr.s - 15); c.vh = 0; } else if (sol > s2 + .3) { c.vh = c.vs * C.pentes; c.h = sol; } else { c.h = s2; c.vh = 0; } } // en haut de la rampe, on décolle
-      else { c.vh -= 20 * h; c.h += c.vh * h; if (c.h <= s2) { const tr = trou(C, c.s, c.u); if (tr) { c.v = 4; c.w8 = 0; c.cp = Math.max(DEPART[c.kind], tr.s - 15); } else { c.h = s2; if (c.vh < -5) c.choc = .25; c.vh = 0; } } }
-      if (Math.abs(c.u) > hw - 1.05) { const nu = !train && C.nu.some(q => c.s > q[0] && c.s < q[1]); if (!nu) { c.u = Math.sign(c.u) * (hw - 1.05); c.vu = 0; } else if (Math.abs(c.u) > hw - .1) { c.v = 4; c.w8 = 0; c.cp = Math.max(DEPART[c.kind], c.s - 6); } }
+      if (pose && c.vh <= 0) { const tr = trou(C, c.s, c.u); if (tr) { c.v = 4; c.w8 = 0; c.cp = train ? Math.max(DEPART.train, tr.s - 15) : reposer(C, tr.s - (tr.u1 - tr.u0 > 17 ? 17 : 11)); c.vh = 0; } else if (sol > s2 + .3) { c.vh = c.vs * C.pentes; c.h = sol; } else { c.h = s2; c.vh = 0; } } // en haut de la rampe, on décolle
+      else { c.vh -= 20 * h; c.h += c.vh * h; if (c.h <= s2) { const tr = trou(C, c.s, c.u); if (tr) { c.v = 4; c.w8 = 0; c.cp = train ? Math.max(DEPART.train, tr.s - 15) : reposer(C, tr.s - (tr.u1 - tr.u0 > 17 ? 17 : 11)); } else { c.h = s2; if (c.vh < -5) c.choc = .25; c.vh = 0; } } }
+      if (Math.abs(c.u) > hw - 1.05) { const nu = !train && C.nu.some(q => c.s > q[0] && c.s < q[1]); if (!nu) { c.u = Math.sign(c.u) * (hw - 1.05); c.vu = 0; } else if (Math.abs(c.u) > hw - .1) { c.v = 4; c.w8 = 0; c.cp = reposer(C, c.s - 6); } }
       for (const o of C.obst) { const d = o.s - c.s;
         if (o.t === 'wagon') { if (Math.abs(d) < o.l / 2 + 1.3 && Math.abs(c.u - o.u) < 1.5 && c.h < 2.4 && !(c.abri > 0)) { choc(c, 4, 0); c.ln = libre(C, c.s); } continue; }
         const ou = o.t === 'glisse' ? glisse(o, sim.t) : o.u; if ((o.t === 'bloc' || o.t === 'glisse') && Math.abs(d) < o.r + 1.5 && Math.abs(c.u - ou) < o.r + (train ? .5 : .8) && c.h < o.r * 1.5) { if (train) { choc(c, 4, 0); c.ln = libre(C, c.s); } else { const cote = Math.abs(d) < o.r + .6; choc(c, cote ? c.vs * .6 : -5 * Math.sign(d || 1), Math.sign(c.u - ou || 1) * 5); if (!cote && c.vs * d > 0) c.vs = -4 * Math.sign(d); } }
         else if (o.t === 'barre' && Math.abs(d) < 1 && c.h < .55) choc(c, 3, 0);
         else if (o.t === 'eol' && Math.abs(d) < 1.7) { const p = pale(o, c.u, c.h, sim.t, hw); if (p.r < 6.4 && Math.min(p.avant, p.apres) * Math.abs(o.om) < .17) choc(c, d > -.4 ? -7 : 9, -o.c * 3); } }
       if (c.s > C.L - 1) { c.v = 2; c.w8 = 0; c.s = C.L - 1; bord.sort((a, b) => a.i - b.i).forEach((p, i) => { const q = place(C.arr, i, bord.length); assis(sim, c, p, 0); lancer(p, ...q, .75, 20 * (c.g || 1)); p.g = c.g || 1; }); c.vs = 0; }
-    } else { c.vh -= 20 * h; c.h += c.vh * h; c.w8 += h; if (c.w8 > 1) { c.v = 1; c.s = c.cp; c.u = c.vu = c.vs = 0; if (train) { c.ln = libre(C, c.s + 6); c.u = VOIES[c.ln]; } c.h = 2.2; c.vh = 0; c.w8 = 0; c.abri = 1; for (const p of bord) p.dit = 'remorque'; } }
+    } else { c.vh -= 20 * h; c.h += c.vh * h; c.w8 += h; if (c.w8 > 1) { c.v = 1; c.s = c.cp; c.u = c.vu = c.vs = 0; c.h = train ? 0 : 2.2; if (train) { c.ln = libre(C, c.s + 6); c.u = VOIES[c.ln]; poser(c); } c.vh = 0; c.w8 = 0; c.abri = 1; for (const p of bord) p.dit = 'remorque'; } }
   } else { c.w8 += h; if (c.w8 > 4) { c.v = 0; c.w8 = 0; } }
-  piste(C.P, c.s, c.u, c.h, Q); c.vx = Q.tx * c.vs; c.vz = Q.tz * c.vs; c.vy = 0; c.x = Q.x; c.y = Q.y; c.z = Q.z; c.cap = Math.atan2(Q.tx, Q.tz); c.pente = Q.p;
+  if (train) noter(c, c.s, c.u, c.h); piste(C.P, c.s, c.u, c.h, Q); c.vx = Q.tx * c.vs; c.vz = Q.tz * c.vs; c.vy = 0; c.x = Q.x; c.y = Q.y; c.z = Q.z; c.cap = Math.atan2(Q.tx, Q.tz); c.pente = Q.p;
   for (const p of bord) if (p.siege === c.i) assis(sim, c, p, h);
 }
 function assis(sim, c, p, h) {
-  const [a, b, y] = PLACES[c.kind][p.place] || [-1, 0, 1]; piste(c.course.P, c.s + a, c.u - retard(c, -a) + b, c.h + y, Q2); if (h > 0) { p.vx = c.vx; p.vz = c.vz; p.vy = 0; }
+  const [a, b, y] = PLACES[c.kind][p.place] || [-1, 0, 1]; if (c.kind === 'train') { let k = 0; for (const w of W) if (Math.abs(w + a) < 1) k = w; wagon(c, k, Q2); const e = a + k, tx = Q2.tx, tz = Q2.tz; Q2.x += tx * e - tz * b; Q2.z += tz * e + tx * b; Q2.y += y + Q2.p * e; } else piste(c.course.P, c.s + a, c.u + b, c.h + y, Q2); if (h > 0) { p.vx = c.vx; p.vz = c.vz; p.vy = 0; }
   p.x = Q2.x; p.y = Q2.y + (c.kind === 'voiture' ? a * 0 : 0); p.z = Q2.z; p.yaw = Math.atan2(Q2.tx, Q2.tz); p.ground = .034; p.col = null; p.coyote = 0; p.k = c.route;
 }
 // Trampoline géant et canon : ils partent quand toute la cordée est dessus, et visent le palier d'arrivée.

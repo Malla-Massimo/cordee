@@ -24,16 +24,23 @@ const BOUGE = new Set(['mover', 'asc', 'tapis', 'roue']);
 // Mélange une liste, sans remettre deux fois de suite la même chose d'un paquet à l'autre.
 const melange = (L, R) => { const a = L.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
 const pioche = (L, R, n) => { const S = []; while (S.length < n) { const m = melange(L, R); while (S.length && S.slice(-2).includes(m[0])) m.push(m.shift()); S.push(...m); } return S; };
-// Les obstacles de la route : bidons, slaloms, bosses au-dessus d'un trou, éoliennes, blocs qui traversent, bords sans barrière.
+// Les obstacles de la route. v : le côté par où passer, lu par le pilote automatique.
 function parcours(N, R, hw) {
-  const obst = [], nu = [], T = pioche(['bloc', 'saut', 'eol', 'slalom', 'glisse', 'nu', 'saut'], R, 40); let s = 26, m = 0;
-  while (s < N - 32) { const o = T[m++], c = R() < .5 ? -1 : 1;
-    if (o === 'bloc') { obst.push({ t: 'bloc', s, u: c * hw * .42, r: 1 }); s += 15; }
-    else if (o === 'slalom') { for (let j = 0; j < 3; j++) obst.push({ t: 'bloc', s: s + j * 13, u: (j % 2 ? -c : c) * hw * .4, r: 1.15 }); s += 42; }
-    else if (o === 'glisse') { obst.push({ t: 'glisse', s, u: 0, r: .95, a: hw - 1.2, om: 1.1 + R() * .4, ph: R() * 6 }); s += 19; }
-    else if (o === 'saut') { const w = R() < .4 ? hw * 1.9 : 3.4; obst.push({ t: 'rampe', s, l: 3.2, k: .36, u: w > 5 ? 0 : c * hw * .4, d: w }, { t: 'trou', s: s + 3.2, l: 5 + Math.floor(R() * 2), u0: -9, u1: 9 }); s += 26; }
-    else if (o === 'eol') { obst.push({ t: 'eol', s, c, om: .95 * c, ph: R() * 6 }); s += 21; }
-    else { nu.push([s - 3, s + 26]); obst.push({ t: 'bloc', s: s + 5, u: c * hw * .4, r: .95 }, { t: 'bloc', s: s + 18, u: -c * hw * .4, r: .95 }); s += 36; } }
+  const obst = [], nu = [], T = pioche(['trou', 'slalom', 'glisse', 'mur', 'saut', 'demi', 'eol', 'chicane', 'nu', 'pont', 'duo', 'trou', 'mur', 'ilots'], R, 60); let s = 24, m = 0;
+  const bloc = (s, u, r, v) => obst.push({ t: 'bloc', s, u, r, v, d: Math.floor(R() * 3) }), trou = (s, l, u0, u1, v) => obst.push({ t: 'trou', s, l, u0, u1, v }), moitie = (s, l, c) => trou(s, l, c < 0 ? -9 : 0, c < 0 ? 0 : 9, -c * 2.1), milieu = (s, l, c) => trou(s, l, c < 0 ? -2 : -1, c < 0 ? 1 : 2, -c * 2.65);
+  while (s < N - 34) { const o = T[m++], c = R() < .5 ? -1 : 1;
+    if (o === 'trou') { const l = 5 + Math.floor(R() * 4); milieu(s, l, c); s += l + 11; } // un trou en plein milieu, à contourner
+    else if (o === 'demi') { const l = 7 + Math.floor(R() * 5); moitie(s, l, c); s += l + 11; } // la moitié de la route manque
+    else if (o === 'chicane') { for (let j = 0; j < 3; j++) moitie(s + j * 15, 5, j % 2 ? -c : c); s += 47; }
+    else if (o === 'ilots') { milieu(s, 5, c); bloc(s + 15, -c * 2.4, 1, c * 2.1); milieu(s + 26, 5, -c); s += 43; }
+    else if (o === 'pont') { const l = 14; trou(s, l, -9, -2, 0); trou(s, l, 2, 9, 0); s += l + 11; } // un pont étroit
+    else if (o === 'mur') { const n = R() < .35 ? 0 : c; if (n) for (const u of [-3, -.8]) bloc(s, u * n, .95, 2.4 * n); else for (const u of [-3.1, 3.1]) bloc(s, u, .95, 0); s += 13; }
+    else if (o === 'slalom') { for (let j = 0; j < 4; j++) bloc(s + j * 12, (j % 2 ? -c : c) * hw * .4, 1.15, (j % 2 ? c : -c) * 1.7); s += 49; }
+    else if (o === 'glisse') { obst.push({ t: 'glisse', s, u: 0, r: .95, a: hw - 1.2, om: 1.1 + R() * .5, ph: R() * 6 }); s += 14; }
+    else if (o === 'duo') { const om = 1 + R() * .3; for (let j = 0; j < 2; j++) obst.push({ t: 'glisse', s: s + j * 15, u: 0, r: .95, a: hw - 1.2, om: j ? -om : om, ph: R() * 6 }); s += 30; }
+    else if (o === 'saut') { s += 5; const w = R() < .4 ? hw * 1.9 : 3.4; obst.push({ t: 'rampe', s, l: 3.2, k: .36, u: w > 5 ? 0 : c * hw * .4, d: w }, { t: 'trou', s: s + 3.2, l: 5 + Math.floor(R() * 2), u0: -9, u1: 9 }); s += 25; }
+    else if (o === 'eol') { obst.push({ t: 'eol', s, c, om: .95 * c, ph: R() * 6 }); s += 16; }
+    else { nu.push([s - 3, s + 30]); for (let j = 0; j < 3; j++) bloc(s + 3 + j * 12, (j % 2 ? -c : c) * hw * .4, .95, (j % 2 ? c : -c) * 1.3); s += 40; } }
   return { obst, nu };
 }
 // Les quatre voies : à chaque rang, une voie reste libre (f). Les autres se bouchent, se cassent, ou portent un wagon arrêté.
