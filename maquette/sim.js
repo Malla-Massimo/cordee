@@ -3,6 +3,7 @@
 import { rouler, propulser, belier, lasers, embarque, pilote, volant, piste, rouages, libre, VOIES } from './engins.js';
 import { danser, pieges, taper, sur, robotDanse, robotGrille } from './defis.js';
 import { arene, cogner, robotFin } from './finale.js';
+export const COUP = .55, TOUCHE = .39; // un coup de batte : sa durée, et ce qu'il en reste quand la batte passe devant
 export const K = {
   G: 20, MARCHE: 26, COURSE: 37, V_MARCHE: 4.6, V_COURSE: 7.2,
   FREIN: 15,      // joueur qui ne fait rien : il est entraîné, même par un seul équipier
@@ -121,11 +122,11 @@ export class Sim {
   actions(dt) { // battes, équipiers assommés, portage
     const P = this.players;
     for (const p of P) {
-      if (p.ko > 0) { p.ko -= dt; if (p.ko <= 0) { p.ko = 0; p.abri = 3; if (p.par >= 0) this.poser(P[p.par]); } } else p.abri -= dt; p.coup -= dt;
+      if (p.ko > 0) { p.ko -= dt; if (p.ko <= 0) { p.ko = 0; p.abri = 3; if (p.par >= 0) this.poser(P[p.par]); } } else p.abri -= dt; const arme = p.coup > TOUCHE; p.coup -= dt; if (p.ko > 0 || p.sonne > 0) p.coup = Math.min(p.coup, 0); /* touché avant d'avoir frappé : coup perdu */ const passe = arme && p.coup > 0 && p.coup <= TOUCHE;
       const I = p.in, f = I.frappe && !p.fT, g = I.grab && !p.gT; p.fT = I.frappe; p.gT = I.grab; if (p.ko > 0 || p.siege >= 0) continue;
       if (!p.batte && !p.robot && this.level?.battes) for (const b of this.level.battes) if (Math.abs(b.y - p.y) < 1.2 && Math.hypot(b.x - p.x, b.z - p.z) < .9 && !(this.battes.get(b.i) > this.t)) { p.batte = 3; this.battes.set(b.i, this.t + 120); p.dit = 'batte'; break; }
-      if (this.fin) { if (f && p.batte > 0 && p.coup <= 0 && !p.grab) cogner(this, p); continue; }
-      if (f && p.batte > 0 && p.coup <= 0 && !p.grab) { p.coup = .45; const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); let v = null, vd = 1.9; for (const q of P) if (q !== p && q.par < 0 && q.siege < 0) { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d < vd && Math.abs(q.y - p.y) < 1.3 && (dx * fx + dz * fz) / (d || 1) > .15) { v = q; vd = d; } }
+      if (this.fin) { if (f && p.batte > 0 && p.coup <= 0 && !p.grab) p.coup = COUP; if (passe) cogner(this, p); continue; }
+      if (f && p.batte > 0 && p.coup <= 0 && !p.grab) p.coup = COUP; if (passe && p.batte > 0) { const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); let v = null, vd = 1.9; for (const q of P) if (q !== p && q.par < 0 && q.siege < 0) { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d < vd && Math.abs(q.y - p.y) < 1.3 && (dx * fx + dz * fz) / (d || 1) > .15) { v = q; vd = d; } }
         if (v && this.assommer(v, 10)) { p.batte--; if (p.stat) p.stat.ko++; v.vx += fx * 3.5; v.vz += fz * 3.5; v.vy += 3; } }
       if (g && this.pendant(p)) ; /* remonter passe avant porter */ else if (g && p.sur >= 0) this.poser(p); else if (g && p.ground > 0 && p.par < 0) { let v = null, vd = 1.7; for (const q of P) if (q !== p && q.ko > 0 && q.par < 0 && q.sur < 0) { const d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); if (d < vd) { v = q; vd = d; } } if (v) { p.sur = v.i; v.par = p.i; } }
     }

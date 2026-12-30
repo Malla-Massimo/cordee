@@ -83,7 +83,7 @@ export function demander(sim, quoi) { // ce qu'on choisit une fois le gagnant co
 }
 // Un coup de batte : chaque coup reçu fait partir plus loin au suivant. Se camper (E sans bouger) amortit.
 export function cogner(sim, p) {
-  p.coup = .45; if (sim.client || sim.fin.ph < BAGARRE) return; const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); let v = null, vd = 2.1;
+  if (sim.client || sim.fin.ph < BAGARRE) return; const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); let v = null, vd = 2.1;
   for (const q of sim.players) if (q !== p && q.vie && !(q.abri > 0)) { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d < vd && Math.abs(q.y - p.y) < 1.75 && (dx * fx + dz * fz) / (d || 1) > .2) { v = q; vd = d; } }
   if (!v) return; const n = ++v.coups, k = (2.7 + 1.05 * Math.min(n, 14)) * (v.in.brace ? .6 : 1), dx = v.x - p.x, dz = v.z - p.z, d = Math.hypot(dx, dz) || 1, x = fx + dx / d, z = fz + dz / d, l = Math.hypot(x, z) || 1;
   Object.assign(v, { vx: x / l * k, vz: z / l * k, vy: Math.min(7, 2.3 + .27 * n), sonne: .55 + .03 * Math.min(n, 10), abri: .35, noGrab: .3, grab: null, ground: 0, coyote: 0, col: null });
