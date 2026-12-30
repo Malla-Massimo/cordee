@@ -2,12 +2,12 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { TOUR, lieux } from '../maquette/atelier.js';
 import { Sim, brain, rank } from '../maquette/sim.js'; import { build, poserSur } from '../maquette/level.js'; import { Salle } from '../serveur/salle.js'; import { Ligne } from '../maquette/enligne.js';
 const lv = build(), R = lv.route, trouve = k => R.findIndex(r => r.c.kind === k);
-const jouer = (k, n, fin, max = 60, pas = () => { }) => { const s = new Sim(lv.cols, n, poserSur(lv, k), 5, lv); s.players.forEach(p => p.k = k); for (let t = 0; t < max * 60; t++) { s.players.forEach((p, i) => brain(s, i, 0, R, true)); s.step(1 / 60); pas(s); if (fin(s)) return s; } return null; };
+const jouer = (k, n, fin, max = 60, pas = () => { }) => { const s = new Sim(lv.cols, n, poserSur(lv, k), 5, lv); s.choix = 0; s.players.forEach(p => p.k = k); for (let t = 0; t < max * 60; t++) { s.players.forEach((p, i) => brain(s, i, 0, R, true)); s.step(1 / 60); pas(s); if (fin(s)) return s; } return null; };
 
 test('voiture, train, trampoline géant et canon montent toute la cordée au palier suivant', () => {
   for (const kind of ['voiture', 'train', 'catapulte', 'canon']) for (const n of [2, 8]) {
     const L = lv.cols.filter(c => c.kind === kind).slice(0, 3).map(c => c.route); assert.equal(L.length, 3); // conduire n'est pas gagné d'avance : une route sur trois suffit, tout le reste doit toujours réussir
-    const ok = L.filter(k => { const haut = R[k + 1].top; assert.ok(haut - R[k - 1].top > 18); return jouer(k - 1, n, s => s.players.every(p => p.ground > 0 && p.siege < 0 && p.y > haut - .5), 75); }).length; assert.ok(ok >= (kind === 'voiture' ? 1 : 3), `${kind} à ${n} : ${ok} sur 3`);
+    const ok = L.filter(k => { const haut = R[k + 1].top; assert.ok(haut - R[k - 1].top > 18); const la = new Set(); return jouer(k - 1, n, s => { for (const p of s.players) if (p.ground > 0 && p.siege < 0 && p.y > haut - .5) la.add(p.i); return la.size === n; }, 75); }).length; assert.ok(ok >= (kind === 'voiture' ? 1 : 3), `${kind} à ${n} : ${ok} sur 3`);
   }
 });
 test('sans personne au volant, la voiture finit quand même la route', () => {

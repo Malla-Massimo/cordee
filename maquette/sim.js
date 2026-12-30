@@ -413,8 +413,8 @@ function robotRoc(sim, p, nb, route, k, tete, f) {
 const reel = (r, p) => { if (r.vif) return { c: r.c, top: r.c.y + r.c.hy }; if (!r.groupe) return r; if (r.boucle) return cabine(r, p); let b = r.groupe[0], bd = 1e9; if (p.ground > 0 && r.groupe.includes(p.col)) b = p.col; else for (const c of r.groupe) { const d = (c.x + c.vx * .35 - p.x) ** 2 + (c.z + c.vz * .35 - p.z) ** 2; if (d < bd) { bd = d; b = c; } } return { c: b, top: r.top }; };
 // La nacelle à prendre : celle où l'on est, sinon la plus proche qui passe à la bonne hauteur.
 function cabine(r, p) {
-  const on = p.ground > 0; if (on && r.groupe.includes(p.col)) return { c: p.col, top: p.col.y + p.col.hy, loop: 1 }; let b = null, bd = 1e9; for (const c of r.groupe) { if (on && r.barres) { const z = (c.x - c.x0) * c.mv.x + (c.z - c.z0) * c.mv.z; if (z < -.4 || z > 3.6) continue; } const x = c.x + c.vx * .4 - p.x, y = c.y + c.hy + c.vy * .4 - p.y, z = c.z + c.vz * .4 - p.z; if (on && (y < -1.1 || y > 1.35 || c.vy < -.4)) continue; const d = x * x + z * z + y * y * 1.5; if (d < bd) { bd = d; b = c; } }
-  return b && !(on && bd > (r.barres ? 26 : 19)) ? { c: b, top: b.y + b.hy, loop: 1 } : { c: r.c, top: r.top, attendre: 1, loop: 1 };
+  const on = p.ground > 0; if (on && r.groupe.includes(p.col)) return { c: p.col, top: p.col.y + p.col.hy, loop: 1 }; let b = null, bd = 1e9; const seul = p.nb === 1 && r.c.kind === 'godet'; for (const c of r.groupe) { if (on && r.barres) { const z = (c.x - c.x0) * c.mv.x + (c.z - c.z0) * c.mv.z; if (seul ? z < 1.9 || z > 3.1 : c.kind === 'godet' ? z < .2 || z > 2.2 : z < -.4 || z > 3.6) continue; } const x = c.x + c.vx * .4 - p.x, y = c.y + c.hy + c.vy * .4 - p.y, z = c.z + c.vz * .4 - p.z; if (on && (y < -1.1 || y > (seul ? 2.6 : 1.35) || c.vy < (seul ? -4 : c.kind === 'godet' ? -2.4 : -.4))) continue; const d = x * x + z * z + y * y * 1.5; if (d < bd) { bd = d; b = c; } }
+  return b && !(on && bd > (r.barres ? 26 : 19)) ? { c: b, top: b.y + b.hy, loop: 1 } : { c: r.c, top: r.top, attendre: r.barres ? { x: r.c.x0, z: r.c.z0 } : r.c, loop: 1 };
 }
 function penser(sim, i, lead, route) {
   const P = sim.players, p = P[i], I = p.in, k = rank(p); I.x = I.z = 0; I.run = I.jump = I.grab = I.haul = I.brace = I.frappe = false; if (p.ko > 0 || p.par >= 0) return; if (p.siege >= 0) return rouler_(sim, p); if (p.vol > 0) return;
@@ -494,7 +494,7 @@ function penser(sim, i, lead, route) {
     if (tgtK === k && sim.t - f.appel < .3 && !nxt.loop) { const q = near(nxt, p, .6), e = near(cur, { x: q[0], z: q[1] }, .35), x = q[0] - e[0], z = q[1] - e[1], l = Math.hypot(x, z) || 1, s = p.i % 2 ? .75 : -.75, w = near(cur, { x: e[0] - z / l * s, z: e[1] + x / l * s }, .35); if (Math.hypot(w[0] - p.x, w[1] - p.z) > .25) go(w[0], w[1], .8); p.appel = sim.t; return; } // celui de devant prend son élan : se mettre au bord à côté de lui
     if (tgtK <= k) { if (tgtK === k && d > 1.7) go(f.x, f.z, d > 3 ? 1 : .6); else if (tgtK < k && d > 2.5) { const e = near(cur, f, .6); go(e[0], e[1], .6); } else { const o = P[i - dir]; if (o && rank(o) < k) { const q = near(nxt, p, .7), e = near(cur, { x: q[0], z: q[1] }, 1); if (Math.hypot(e[0] - p.x, e[1] - p.z) > .8 && d > 1) go(e[0], e[1], .5); } } return; }
   }
-  if (nxt.attendre) { tenir(nxt.c, .7); return; }
+  if (nxt.attendre) { tenir(nxt.attendre, .7); return; }
   if (nxt.loop && !rassembles() && isLead && !cur.loop) { tenir(nxt.c, .8); return; }
   if (nxt.c.helice) { const c = nxt.c, b = sim.cols[c.bras], g = near(nxt, p, .5), T = 3.1416, q = ((Math.atan2(g[0] - c.x, g[1] - c.z) - b.a - b.yaw - 1.5708) * Math.sign(b.mv.om) % T + T) % T / Math.abs(b.mv.om); if (q > .3 && q < 1.25) { tenir(c, .5); return; } } // ne pas retomber sur la barre
   if (nxt.c.quai) { const [f, r] = trajet(nxt.c.mv, sim.t); if (!(f < .02 && r > .8) || isLead && (!rassembles() || r < 1.6)) { tenir(nxt.c, .8); return; } }
