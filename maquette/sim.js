@@ -149,7 +149,8 @@ export class Sim {
           if (g.c.saute && !g.c.haut0) { p.vx = g.n[0] * 6.4; p.vz = g.n[2] * 6.4; p.vy = 8.9 * Math.sqrt(p.g || 1); p.noGrab = .22; p.mantle = 0; } // de mur en mur
           if (g.c.prise) { p.vx = g.c.vx; p.vz = g.c.vz; p.vy = 8.6; p.mantle = 0; if (g.c.kind === 'tyro') p.fil = g.c; } }
         else { if (g.n[0] || g.n[2]) p.yaw = Math.atan2(-g.n[0], -g.n[2]);
-          if (g.c.grimpe) { const m = -(I.x * g.n[0] + I.z * g.n[2]), l = I.x * g.n[2] - I.z * g.n[0], c = g.c, dl = toL({ m: c.m, x: 0, y: 0, z: 0 }, g.n[2] * l, 0, -g.n[0] * l); g.l[1] = cl(g.l[1] + (Math.abs(m) > .3 ? m : 0) * 2.3 * h, -c.hy, c.hy); if (Math.abs(l) > .3) g.l[2] = cl(g.l[2] + dl[2] * 2.2 * h, -c.hz, c.hz); }
+          if (g.c.grimpe) { const m = -(I.x * g.n[0] + I.z * g.n[2]), l = I.x * g.n[2] - I.z * g.n[0], c = g.c, dl = toL({ m: c.m, x: 0, y: 0, z: 0 }, g.n[2] * l, 0, -g.n[0] * l); g.l[1] = cl(g.l[1] + (Math.abs(m) > .3 ? m : 0) * 2.3 * h, -c.hy, c.hy); for (const q of P) if (q !== p && q.grab?.c === c && (q.grab.n[0] * g.n[0] + q.grab.n[2] * g.n[2]) > 0) { const e = g.l[2] - q.grab.l[2], w = .66 - Math.abs(e); if (w > 0 && Math.abs(g.l[1] - q.grab.l[1]) < 1.25) g.l[2] = cl(g.l[2] + (e || p.i - q.i > 0 ? Math.sign(e || 1) : -1) * Math.min(1.3, w * 6) * h, -c.hz + .25, c.hz - .25); } // chacun sa place, on ne se superpose pas
+            if (Math.abs(l) > .3) g.l[2] = cl(g.l[2] + dl[2] * 2.2 * h, -c.hz, c.hz); }
           cons.push({ k: 'g', p, l: [0, 0, 0], cap: K.PRISE * h, t: [cl((a[0] + g.n[0] * .4 - p.x) * 10, -4, 4) + g.c.vx, cl((a[1] - (g.c.prise ? 1.62 : 1.45) - p.y) * 10, -4, 4) + g.c.vy, cl((a[2] + g.n[2] * .4 - p.z) * 10, -4, 4) + g.c.vz] }); }
       } else if (on || p.coyote > 0) {
         if (I.jump && !p.jumpHeld) { p.vy = K.SAUT + (p.col ? Math.max(0, p.col.vy) : 0); p.coyote = 0; p.ground = 0; p.col = null; }
@@ -171,7 +172,7 @@ export class Sim {
       p.flotte -= h; p.ancre -= h; p.hisse -= h; if (p.mantle > 0) { p.mantle -= h; if (p.mantle < .32) { p.vx -= p.mn[0] * 16 * h; p.vz -= p.mn[2] * 16 * h; } }
       p.jumpHeld = I.jump;
       if (mag > .1 && !p.grab) { const w = Math.atan2(I.x, I.z); let d = (w - p.yaw + 9.4248) % 6.2832 - 3.1416; p.yaw += d * Math.min(1, 14 * h); }
-      if (I.grab && !p.grab && p.noGrab <= 0 && !(p.flotte > 0) && !on && !(p.monte && p.pend > .3)) this.tryGrab(p);
+      if (I.grab && !p.grab && p.noGrab <= 0 && !(p.flotte > 0) && !on) { const m = p.monte && p.pend > .3; if (!m || p.near.some(c => c.grimpe)) { this.tryGrab(p); if (m && p.grab && !p.grab.c.grimpe) p.grab = null; else if (m && p.grab) p.pend = 0; } } // pendu contre un grillage, on l'attrape directement
       p.ground -= h; if (p.ground <= 0) p.col = null;
     }
     this.chutes(h);
@@ -222,7 +223,7 @@ export class Sim {
       else if (c.k === 'f') c.p.push = Math.hypot(...c.l) / h;
       else if (c.k === 'g' && !c.p.grab?.c.prise && Math.hypot(...c.l) > c.cap * .999) { c.p.over = (c.p.over || 0) + h; if (c.p.over > .5) { c.p.grab = null; c.p.noGrab = .6; c.p.over = 0; } } else if (c.k === 'g') c.p.over = 0;
     }
-    for (const p of P) { if (p.par >= 0 || p.siege >= 0) continue; const v = Math.hypot(p.vx, p.vy, p.vz), m = 42; p.coince = p.flotte > 0 || p.pend > 0 && this.tension(p.i) > 6 ? 0 : p.ground <= 0 && !p.grab && Math.abs(p.vy) < .15 ? p.coince + h : p.ground > 0 && p.coince > .4 ? p.coince : 0; if (p.coince > .8) p.coince = 0; /* calé entre un bord et quelqu’un : il peut resauter */ if (v > m) { p.vx *= m / v; p.vy *= m / v; p.vz *= m / v; } p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h; const r = Math.hypot(p.x, p.z); if (r > 58) { p.x *= 58 / r; p.z *= 58 / r; } }
+    for (const p of P) { if (p.par >= 0 || p.siege >= 0) continue; const v = Math.hypot(p.vx, p.vy, p.vz), m = p.vol > 0 ? 70 : 42; p.coince = p.flotte > 0 || p.pend > 0 && this.tension(p.i) > 6 ? 0 : p.ground <= 0 && !p.grab && Math.abs(p.vy) < .15 ? p.coince + h : p.ground > 0 && p.coince > .4 ? p.coince : 0; if (p.coince > .8) p.coince = 0; /* calé entre un bord et quelqu’un : il peut resauter */ if (v > m) { p.vx *= m / v; p.vy *= m / v; p.vz *= m / v; } p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h; const r = Math.hypot(p.x, p.z); if (r > 58) { p.x *= 58 / r; p.z *= 58 / r; } }
     for (const p of P) if (p.par >= 0) { const q = P[p.par]; p.x = q.x; p.y = q.y + 1.32; p.z = q.z; p.vx = q.vx; p.vy = q.vy; p.vz = q.vz; p.yaw = q.yaw + 1.571; p.ground = q.ground; p.col = q.col; p.grab = null; }
   }
   // Après 35 m de chute libre, on dérive vers une large plateforme plus bas : on tombe vraiment, mais jamais jusqu'au sol.

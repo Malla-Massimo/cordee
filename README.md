@@ -34,3 +34,7 @@ Pour l'essayer dans le Hub sans Docker, depuis le dossier du Hub : `npm run essa
 Si quelqu'un perd la connexion, sa place l'attend 20 secondes. Après, il revient à côté des autres. Une cordée que tout le monde a quittée garde sa hauteur 6 heures.
 
 Licences : three.js et ws (MIT), N8AO (CC0), polices Dela Gothic One et Figtree (SIL OFL).
+
+## L'atelier
+
+Ajoute `?atelier` à l'adresse du jeu pour essayer chaque mécanique seule : on la choisit dans la liste, on la recommence avec Entrée, on la valide ou on la note « à revoir ».

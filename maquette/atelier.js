@@ -1,0 +1,72 @@
+// L'atelier : choisir une mécanique, la jouer tout de suite, la recommencer, et noter si elle est bonne. S'ouvre avec ?atelier.
+import { rank } from './sim.js';
+import { reprise } from './level.js';
+import { asseoir, assis, piste, VOIES, LARGE } from './engins.js';
+export const TOUR = 20; // une tour où chaque épreuve existe au moins deux fois
+// [nom technique, titre, ce qu'il faut faire]. Le nom technique « voiture:trou » pose la cordée juste avant cet obstacle.
+export const LISTE = [
+  ['Rythme et raccourcis', [
+    ['danse', 'Plateforme à rythme', 'Montez tous dessus, puis la bonne touche quand elle entre dans le cercle. Une erreur et tout le monde est balayé.'],
+    ['voie:rythme', 'Raccourci : ascenseur à rythme', 'Suis le tuyau fin jusqu’à la piste de danse. La même chose, sur plus de 100 m.'],
+    ['voie:mur', 'Raccourci : mur géant', 'Suis le tuyau, puis E pour t’accrocher au grillage. Laser orange ou pics qui tremblent : ça arrive.']]],
+  ['Voiture', [
+    ['voiture', 'La route entière', 'Tu conduis. Avance pour partir, braque en roulant, Maj pour foncer.'],
+    ['voiture:trou', 'Trou dans la route', 'Contourne le trou.'], ['voiture:bloc', 'Blocs', 'Passe à côté. Bloqué ? Marche arrière.'], ['voiture:glisse', 'Blocs qui traversent', 'Passe quand le bloc est de l’autre côté.'], ['voiture:rampe', 'Rampe et saut', 'Vise la rampe et prends de la vitesse.'], ['voiture:eol', 'Éolienne', 'Passe entre deux pales.']]],
+  ['Train', [
+    ['train', 'La voie entière', 'Avance pour partir. Un appui à gauche ou à droite change de voie.'],
+    ['train:trou', 'Rail cassé', 'Change de voie avant le trou.'], ['train:wagon', 'Wagon à l’arrêt', 'Change de voie avant le wagon.'], ['train:bloc', 'Caisse sur la voie', 'Change de voie.'], ['train:barre', 'Barrière', 'Espace pour faire sauter le train.']]],
+  ['Grimper', [
+    ['filet', 'Grillage à lasers et à pics', 'E pour t’accrocher, traverse sur le côté, passe au bon moment.'], ['murs', 'De mur en mur', 'Accroché, Espace pour sauter en face, en gardant E.'], ['paroi', 'Paroi grillagée', 'E, puis monte et saute en haut.'], ['grillage', 'Grillage à passer', 'Grimpe d’un côté, redescends de l’autre.'], ['os', 'Treillis d’os', 'Monte d’os en os.'], ['echafaud', 'Échafaudage', 'Trouve le trou de chaque étage.'], ['conteneurs', 'Conteneurs empilés', 'E pour attraper le bord, Espace pour te hisser.'], ['silo', 'Escalier du silo', 'Monte autour de la cuve.']]],
+  ['Équilibre et précision', [
+    ['fil', 'Tuyaux très fins', 'Marche bien droit, sans sauter.'], ['tuyaux', 'Gros tuyaux', 'Celui du milieu est cassé.'], ['corniche', 'Corniche et pistons', 'Passe quand le piston est rentré.'], ['rondins', 'Rondins qui tournent', 'Marche à contresens pour rester dessus.'], ['geante', 'Rouleau géant', 'Un pas en avant le fait rouler.'], ['rouages', 'Engrenages', 'Marche à contresens, puis saute.'], ['bascule', 'Bascule', 'Répartissez-vous pour ne pas glisser.'], ['pont', 'Pont qui lâche', 'Les planches fendues cèdent : ne traîne pas.'], ['vallons', 'Piliers', 'Une suite de petits sauts.']]],
+  ['Ça cogne', [
+    ['helice', 'Hélice en cage', 'Saute au passage de la barre.'], ['broyeur', 'Broyeur', 'Saute les pales, ou va avec elles.'], ['surgit', 'Blocs qui surgissent', 'Ne reste pas sur les trappes.'], ['pistons', 'Pistons', 'Passe quand ils rentrent.'], ['laser', 'Lasers et gants', 'Couper un laser fait partir le gant.'], ['chicane', 'Chicane', 'Zigzague entre les cloisons.'], ['pendule', 'Pendules', 'Passe quand la masse s’éloigne.'], ['boules', 'Pente à boules', 'Évite les boules, elles t’emportent.'], ['pluie', 'Pluie de boules', 'Ne reste pas dessous.']]],
+  ['Ça bouge', [
+    ['tyro', 'Tyrolienne à haies', 'E pour t’accrocher. Espace par-dessus chaque haie, en gardant E.'], ['balancoires', 'Conteneurs qui se balancent', 'Saute quand ils se rapprochent.'], ['suspendus', 'Blocs suspendus', 'Saute quand le bloc revient.'], ['grues', 'Plateaux de grue', 'Saute au bon moment.'], ['fleche', 'Grue qui tourne', 'Reste dessus jusqu’au quai suivant.'], ['anneaux', 'Anneaux qui tournent', 'Monte, traverse, redescends.'], ['granderoue', 'Grande roue', 'Monte en bas, saute en haut.'], ['godets', 'Chaîne de godets', 'Monte en bas, saute en haut.'], ['contrepoids', 'Cages à contrepoids', 'La plus lourde descend.'], ['navette', 'Navette', 'Montez tous, elle décolle.']]],
+  ['Grands sauts', [
+    ['drone', 'Drone, 50 m', 'E pour vous y accrocher tous, il monte tout droit.'], ['canon', 'Canon, 50 m', 'Montez tous dedans.'], ['catapulte', 'Trampoline géant, 50 m', 'Montez tous dessus.'], ['tremplins', 'Trampolines', 'Saute de l’un à la plateforme suivante.'], ['souffle', 'Soufflerie', 'Laisse-toi porter, puis avance.'], ['ventilos', 'Ventilateurs flottants', 'Plane de l’un à l’autre.']]]
+];
+const TOUT = LISTE.flatMap(g => g[1]), $ = i => document.getElementById(i), el = (n, o = {}, ...f) => { const e = Object.assign(document.createElement(n), o); e.append(...f); return e; };
+// Tous les endroits de la tour où l'on trouve une mécanique : d'où partir, et où elle finit.
+export function lieux(l, id) {
+  const [k, x] = id.split(':'), R = l.route, L = [];
+  if (k === 'voie') l.voies.forEach((v, q) => { if (v.type === x) L.push({ k: v.a, fin: v.b, voie: q }); });
+  else if (['voiture', 'train', 'canon', 'catapulte', 'drone'].includes(k)) R.forEach((r, i) => { if (r.c.kind !== k || r.c.voie) return; if (!x) L.push({ k: i - 1, fin: i + 1 }); else for (const o of r.c.course.obst) if (o.t === x && o.s > 20 && o.s < r.c.course.L - 45) { L.push({ k: i - 1, fin: i + 1, c: r.c, o }); break; } });
+  else for (const E of l.etapes) for (const [d, a, b] of E.sous || []) if (d === k) L.push({ k: reprise(l, a - 1), fin: b });
+  return L;
+}
+export function ouvrir(A) { // A : ce que main.js nous prête
+  let mem = {}; try { mem = JSON.parse(localStorage.getItem('cordee-atelier') || '{}') || {}; } catch { }
+  const sauve = () => { try { localStorage.setItem('cordee-atelier', JSON.stringify(mem)); } catch { } }; let cur = TOUT[0], n = 0, lieu = null, bas = 0, fait = false, voir = false;
+  document.body.classList.add('atelier');
+  const liste = el('nav', { id: 'a-liste', ariaLabel: 'Mécaniques' }), compte = el('p', { id: 'a-compte' }), copier = el('button', { id: 'a-copier', textContent: 'Copier mon bilan' }), replier = el('button', { id: 'a-replier', textContent: 'Masquer la liste' });
+  const cote = el('aside', { id: 'atelier' }, el('div', { id: 'a-tete' }, compte, copier), liste);
+  const titre = el('h2', { id: 'a-titre' }), aide = el('p', { id: 'a-aide' }), note = el('input', { id: 'a-note', placeholder: 'Une remarque ? Écris-la ici', maxLength: 300, ariaLabel: 'Remarque sur cette mécanique' }), b = (id, t, f) => { const x = el('button', { id, textContent: t }); x.onclick = () => { x.blur(); f(); }; return x; };
+  const barre = el('section', { id: 'a-barre' }, el('div', {}, titre, aide), el('div', { className: 'a-b' }, b('a-re', 'Recommencer (Entrée)', () => lancer()), b('a-voir', 'Voir faire', () => { voir = !voir; lancer(); }), b('a-autre', 'Autre exemple', () => { n++; lancer(); }), b('a-suite', 'Suivante', () => { const i = TOUT.indexOf(cur); choisir(TOUT[(i + 1) % TOUT.length]); })), el('div', { className: 'a-b' }, b('a-ok', 'Validé', () => noter('ok')), b('a-ko', 'À revoir', () => noter('ko')), note));
+  document.body.append(cote, barre, replier); replier.onclick = () => { const f = document.body.classList.toggle('a-ferme'); replier.textContent = f ? 'Voir la liste' : 'Masquer la liste'; replier.blur(); };
+  const noter = v => { const m = mem[cur[0]] ||= {}; m.v = m.v === v ? '' : v; sauve(); peindre(); }; note.oninput = () => { (mem[cur[0]] ||= {}).n = note.value; sauve(); peindre(false); };
+  const bilan = () => { const T = t => TOUT.filter(x => mem[x[0]]?.v === t || t === '' && !mem[x[0]]?.v && mem[x[0]]?.n).map(x => `- ${x[1]}${mem[x[0]].n ? ` : ${mem[x[0]].n}` : ''}`).join('\n') || '- rien'; return `Validé\n${T('ok')}\n\nÀ revoir\n${T('ko')}\n\nRemarques sans avis\n${T('')}`; };
+  copier.onclick = async () => { copier.blur(); const t = bilan(); try { await navigator.clipboard.writeText(t); A.note('Bilan copié, colle-le dans la conversation.', 4000); } catch { const z = el('textarea', { value: t, id: 'a-texte', readOnly: true }), f = el('button', { textContent: 'Fermer' }), d = el('div', { id: 'a-bilan' }, el('p', { textContent: 'Copie ce texte et colle-le dans la conversation :' }), z, f); f.onclick = () => d.remove(); document.body.append(d); z.focus(); z.select(); } };
+  function peindre(tout = true) {
+    const ok = TOUT.filter(x => mem[x[0]]?.v === 'ok').length, ko = TOUT.filter(x => mem[x[0]]?.v === 'ko').length; compte.textContent = `${ok} validées, ${ko} à revoir, sur ${TOUT.length}`; const m = mem[cur[0]] || {};
+    for (const [i, v] of [['a-ok', 'ok'], ['a-ko', 'ko']]) $(i).setAttribute('aria-pressed', m.v === v); $('a-voir').setAttribute('aria-pressed', voir); $('a-voir').textContent = voir ? 'Je joue' : 'Voir faire';
+    if (!tout) return; titre.textContent = cur[1]; aide.textContent = cur[2]; note.value = m.n || ''; $('a-autre').hidden = lieux(A.level(), cur[0]).length < 2;
+    const y = liste.scrollTop; liste.replaceChildren(...LISTE.flatMap(([g, L]) => [el('h3', { textContent: g }), ...L.map(x => { const v = mem[x[0]]?.v, q = el('button', { textContent: x[1], className: v || '' }); q.setAttribute('aria-pressed', x === cur); if (v) q.append(el('span', { textContent: v === 'ok' ? 'validé' : 'à revoir' })); q.onclick = () => { q.blur(); if (innerWidth < 900 && !document.body.classList.contains('a-ferme')) replier.click(); choisir(x); }; return q; })])); liste.scrollTop = y;
+  }
+  function choisir(x) { cur = x; n = 0; voir = false; lancer(); liste.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); }
+  function lancer() {
+    const l = A.level(), L = lieux(l, cur[0]); lieu = L[n % L.length]; fait = false; bas = 0; const E = l.etapes.findLastIndex(e => e.route <= Math.max(0, lieu.k)); A.partir(Math.max(0, E), Math.max(0, lieu.k)); A.demo(voir); const s = A.sim(), P = s.players, i0 = A.lead();
+    if (lieu.o) { const c = lieu.c, o = lieu.o, t = c.kind === 'train', s0 = Math.max(9, o.s - (t ? 46 : 32), ...(t ? [] : c.course.obst.filter(q => q.s < o.s - 3).map(q => q.s + (q.l || 0) + 4))); // déjà à bord et lancé, un peu avant l'obstacle
+      for (const p of [P[i0], ...P.filter(p => p.i !== i0)]) { p.robot = p.i !== i0; asseoir(s, p, c); } const av = c.course.obst.filter(q => q.t === 'rang' && q.s < s0).at(-1); Object.assign(c, { v: 1, s: s0, ln: t ? av?.f ?? 1 : 0, u: t ? VOIES[av?.f ?? 1] : libre(c, s0), vs: t ? 11 : 6, vu: 0, rec: 0, choc: 0, h: 0, vh: 0, phi: 0, st: 0, abri: 1, w8: 0, trace: null, su: undefined }); const q = piste(c.course.P, s0, c.u, 0, {}); Object.assign(c, { cap: Math.atan2(q.tx, q.tz), x: q.x, y: q.y, z: q.z }); for (const p of P) assis(s, c, p, 0); }
+    s.choix = 0; A.vue(); A.note(voir ? 'Regarde, la cordée joue toute seule.' : `À toi : ${cur[2]}`, 5000); peindre();
+  }
+  // Où poser la voiture pour ne pas démarrer dans un trou ou un bloc.
+  function libre(c, s) { let u = 0; for (const o of c.course.obst) if (o.v != null && o.s - s < 6 && s - o.s < (o.l || 1) + 3) u = o.v; return Math.max(-LARGE.voiture + 1, Math.min(LARGE.voiture - 1, u)); }
+  addEventListener('keydown', e => { if (e.code === 'Enter' && !e.target.matches?.('button,textarea')) { e.preventDefault(); e.target.blur?.(); lancer(); } });
+  return { lancer, choisir: id => choisir(TOUT.find(x => x[0] === id)), get lieu() { return lieu; }, get fait() { return fait; },
+    avant() { if (lieu?.voie >= 0) { const p = A.sim().players[A.lead()], v = A.level().voies[lieu.voie]; p.fk = v.a; p.fv = lieu.voie; } },
+    pas(dt) { // réussi, ou tombé trop bas : on le dit, et on recommence tout seul après une chute
+      if (!lieu) return; const s = A.sim(), P = s.players, p = P[A.lead()], R = A.level().route, y = R[Math.max(0, lieu.k)].top, c = lieu.c;
+      if (!fait && (rank(p) >= lieu.fin && !p.voie && p.ground > 0 && p.siege < 0 || lieu.o && c.v === 1 && c.s > lieu.o.s + (lieu.o.l || 0) + 14)) { fait = true; A.note('Réussi ! Donne ton avis, ou passe à la suivante.', 5000); }
+      const perdu = lieu.o ? c.v !== 1 && !fait : P.every(q => q.y < y - 16 && q.siege < 0 && !(q.vol > 0)); bas = perdu ? bas + dt : 0; if (bas > (lieu.o ? 2.6 : .8)) { lancer(); A.note('Raté, on recommence !', 1800); } } };
+}

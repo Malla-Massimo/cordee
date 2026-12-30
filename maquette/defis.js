@@ -32,10 +32,13 @@ const local = (c, x, y, z) => { const m = c.m; x -= c.x; y -= c.y; z -= c.z; ret
 export function pieges(sim) {
   for (const p of sim.players) { if (p.par >= 0 || p.siege >= 0 || p.vol > 0) continue;
     for (const c of p.near) {
-      if (c.eclat && p.noGrab < .2 && allume(c, sim.t)) { const q = local(c, p.x, p.y + .8, p.z); if (Math.abs(q[0]) < .75 && Math.abs(q[1]) < c.hy + .72 && Math.abs(q[2]) < c.hz + .28) { const n = p.grab?.n || [0, 0, 0]; p.grab = null; p.noGrab = .75; p.vx += n[0] * 3.5; p.vz += n[2] * 3.5; p.vy = 1; p.dit = 'grille'; } }
+      if (c.eclat && p.noGrab < .2 && allume(c, sim.t)) { const q = local(c, p.x, p.y + .8, p.z); if (Math.abs(q[0]) < .75 && Math.abs(q[1]) < c.hy + .72 && Math.abs(q[2]) < c.hz + .28) { const n = p.grab?.n || [0, 0, 0]; if (c.pics) { if (!p.grab) continue; p.grab = null; p.noGrab = .9; p.sonne = .35; p.vx = n[0] * 7.5; p.vz = n[2] * 7.5; p.vy = 3.5; p.dit = 'pics'; continue; } p.grab = null; p.noGrab = .75; p.vx += n[0] * 3.5; p.vz += n[2] * 3.5; p.vy = 1; p.dit = 'grille'; } }
       if (c.haie && !(p.haie > sim.t)) { const q = local(c, p.x, p.y + .75, p.z); if (Math.abs(q[0]) < c.hx + .32 && Math.abs(q[1]) < c.hy + .7 && Math.abs(q[2]) < c.hz + .3 && (p.grab?.c.prise || p.fil)) { p.grab = null; p.fil = null; p.noGrab = .9; p.haie = sim.t + 1; p.vx *= -.25; p.vz *= -.25; p.vy = 2; p.dit = 'haie'; } }
     } }
 }
+// Où en est un laser ou une rangée de pics : 0 au repos, 1 il prévient, 2 il est dangereux. k : avancée dans cette phase, de 0 à 1.
+export const ALERTE = .9;
+export function phase(c, t) { const E = c.eclat; if (!E.P) return { n: 2, k: 1 }; let a = (t + E.ph) % E.P; if (a < 0) a += E.P; return a < E.on ? { n: 2, k: a / E.on } : a > E.P - ALERTE ? { n: 1, k: 1 - (E.P - a) / ALERTE } : { n: 0, k: (a - E.on) / (E.P - ALERTE - E.on) }; }
 // Un coup qui éjecte : le joueur vole, et la chaîne tire les autres. Ceux qui tiennent E résistent.
 export function taper(sim, p, c, n, v) { if (p.sonne > 0 || p.abri > 0) return; const f = c.punch, d = Math.hypot(n[0], n[2]); let x = n[0], z = n[2]; if (d < .3) { x = c.kind === 'surgi' ? c.m[2] * c.cote : Math.sin(p.yaw); z = c.kind === 'surgi' ? c.m[8] * c.cote : Math.cos(p.yaw); } const l = Math.hypot(x, z) || 1; p.vx = x / l * f; p.vz = z / l * f; p.vy = f * .55; p.sonne = .7; p.grab = null; p.ground = 0; p.coyote = 0; p.dit = 'coup'; }
 
@@ -48,10 +51,10 @@ export function robotDanse(sim, p, c) { const I = p.in, D = c.danse; if (c.v !==
 // Sur un grillage : contourner les rayons fixes, attendre les autres, aller vers la sortie.
 export function robotGrille(sim, p, nb) {
   const g = p.grab, c = g.c, I = p.in, z = g.l[2], y = g.l[1], t = sim.t; I.grab = true; let dz = 0, dy = 0;
-  const L = c.rayons || [], devant = L.filter(l => l.dy + l.hy > y - 1.75).sort((a, b) => a.dy - b.dy), fixe = devant.find(l => !l.eclat.P); let tz = c.sortie ?? 0; if (c.sortie == null) tz = fixe ? -Math.sign(fixe.dz) * c.hz * .55 : z; tz += ((p.i % 3) - 1) * .25;
-  if (Math.abs(tz - z) > .12) dz = Math.sign(tz - z); if (!dz || c.sortie == null && !(fixe && fixe.dy - fixe.hy < y + .6)) dy = 1;
+  const L = c.rayons || [], devant = L.filter(l => l.dy + l.hy > y - 1.75).sort((a, b) => a.dy - b.dy), fixe = devant.find(l => !l.eclat.P); let tz = c.sortie ?? 0; if (c.sortie == null) tz = fixe ? -Math.sign(fixe.dz) * c.hz * .55 : z; tz += ((p.i % 3) - 1) * .5; const serre = sim.players.some(q => q !== p && q.grab?.c === c && Math.abs(q.grab.l[2] - z) < .75 && Math.abs(q.grab.l[1] - y) < 1.3);
+  if (Math.abs(tz - z) > (serre ? .5 : .12)) dz = Math.sign(tz - z); if (!dz || c.sortie == null && !(fixe && fixe.dy - fixe.hy < y + .6)) dy = 1;
   const v = 2.2, zone = (l, a, b) => Math.abs(a - l.dz) < l.hz + .42 && b + .25 > l.dy - l.hy && b - 1.7 < l.dy + l.hy; // là où un rayon touche
   for (const l of L) { if (zone(l, z, y)) continue; const e = .45; if (!zone(l, z + dz * e, y + dy * e)) continue; const large = dy ? 2 * l.hy + 2.2 : 2 * l.hz + 1.1; if (libreDans(l, t) < Math.min(large / v + .1, l.eclat.P ? l.eclat.P - l.eclat.on - .15 : 99)) dz = dy = 0; }
-  if (nb.some(q => q.grab?.c === c && (dy ? q.grab.l[1] < y - 3 : Math.abs(q.grab.l[2] - z) > 3.2 && (q.grab.l[2] - z) * dz < 0) || q.ground <= 0 && !q.grab && q.y < p.y - 1 && !(q.pend > .5 && sim.tension(p.i) < 1))) dz = dy = 0; // attendre l'équipier
+  if (!L.some(l => zone(l, z, y)) && nb.some(q => q.grab?.c === c && (dy ? q.grab.l[1] < y - 3 : Math.abs(q.grab.l[2] - z) > 3.2 && (q.grab.l[2] - z) * dz < 0) || q.ground <= 0 && !q.grab && q.y < p.y - 1 && !(q.pend > .5 && sim.tension(p.i) < 1))) dz = dy = 0; // attendre l'équipier, mais jamais au milieu du danger
   I.x = c.m[2] * dz - g.n[0] * dy; I.z = c.m[8] * dz - g.n[2] * dy; if (dy && y > c.hy - .12) I.jump = (t * 60 | 0) % 6 < 3;
 }

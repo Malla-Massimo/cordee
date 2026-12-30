@@ -114,7 +114,7 @@ export function rouler(sim, c, h) {
   if (train) noter(c, c.s, c.u, c.h); piste(C.P, c.s, c.u, c.h, Q); { const f = Math.cos(c.phi), g = Math.sin(c.phi), x = Q.tx * f - Q.tz * g; Q.tz = Q.tz * f + Q.tx * g; Q.tx = x; } c.vx = Q.tx * c.vs; c.vz = Q.tz * c.vs; c.vy = 0; c.x = Q.x; c.y = Q.y; c.z = Q.z; c.cap = Math.atan2(Q.tx, Q.tz); c.pente = Q.p;
   for (const p of bord) if (p.siege === c.i) assis(sim, c, p, h);
 }
-function assis(sim, c, p, h) {
+export function assis(sim, c, p, h) {
   const [a, b, y] = PLACES[c.kind][p.place] || [-1, 0, 1]; if (c.kind === 'train') { let k = 0; for (const w of W) if (Math.abs(w + a) < 1) k = w; wagon(c, k, Q2); const e = a + k, tx = Q2.tx, tz = Q2.tz; Q2.x += tx * e - tz * b; Q2.z += tz * e + tx * b; Q2.y += y + Q2.p * e; } else { piste(c.course.P, c.s, c.u, c.h + y, Q2); const f = Math.cos(c.phi), g = Math.sin(c.phi), tx = Q2.tx * f - Q2.tz * g, tz = Q2.tz * f + Q2.tx * g; Q2.x += tx * a - tz * b; Q2.z += tz * a + tx * b; Q2.y += Q2.p * f * a; Q2.tx = tx; Q2.tz = tz; } if (h > 0) { p.vx = c.vx; p.vz = c.vz; p.vy = 0; }
   p.x = Q2.x; p.y = Q2.y; p.z = Q2.z; p.yaw = Math.atan2(Q2.tx, Q2.tz); p.ground = .034; p.col = null; p.coyote = 0; p.k = c.route;
 }
