@@ -2,15 +2,17 @@ import { Sim, K, mat, brain, rank, chemin, closest } from './sim.js';
 import { build, nouvelle, spawnAt, reprise, poserSur } from './level.js';
 import { Vue, JOUEURS } from './render.js';
 import { Ligne } from './enligne.js';
+import { Son } from './son.js';
 const $ = i => document.getElementById(i), vue = new Vue($('c'));
 const ATELIER = window.ATELIER || new URLSearchParams(location.search).has('atelier') ? await import('./atelier.js') : null; let atelier = null; // le banc d'essai des mécaniques
 let mem = {}; try { mem = JSON.parse(localStorage.getItem('cordee') || '{}') || {}; } catch { }
 const S = { rendu: 'papier', qual: 'auto', n: 4, lg: 5, bots: 'suivent', ...mem, mode: 'grimpe', zi: 0 };
 S.style = S.rendu === 'cine' ? 'cine' : 'papier'; S.haut = Math.min(3000, Math.max(0, +S.haut || 0)); S.ici = Math.max(0, S.ici | 0); S.graine |= 0; S.icih = +S.icih || 0; S.n = Math.min(8, Math.max(2, S.n | 0 || 4));
+const entre01 = (v, d) => v >= 0 && v <= 1 ? +v : d; S.mus = entre01(S.mus, .7); S.eff = entre01(S.eff, .8); S.muet = !!S.muet; const son = new Son({ musique: S.mus, effets: S.eff, muet: S.muet });
 let level = build(ATELIER?.TOUR || +new URLSearchParams(location.search).get('tour') || nouvelle()); // une tour différente à chaque partie, ou celle demandée par ?tour=
 function tour(g = nouvelle()) { if (g !== level.graine) { level = build(g); vue.construire(S.style, level); vue.persos(sim.players.length); vue.noeuds = null; } return level; }
 const changer = (t, f) => { note(t, 0); setTimeout(() => { f(); peindre(); note(''); }, 40); }; // le message s'affiche avant que la page se fige un instant
-const sauve = () => { if (ATELIER) return; try { localStorage.setItem('cordee', JSON.stringify({ rendu: S.style, qual: S.qual, n: S.n, lg: S.lg, bots: S.bots, nom: S.nom, haut: S.haut, ici: S.ici, icih: S.icih, graine: S.graine })); } catch { } };
+const sauve = () => { if (ATELIER) return; try { localStorage.setItem('cordee', JSON.stringify({ rendu: S.style, qual: S.qual, n: S.n, lg: S.lg, bots: S.bots, nom: S.nom, haut: S.haut, ici: S.ici, icih: S.icih, graine: S.graine, mus: S.mus, eff: S.eff, muet: S.muet })); } catch { } };
 let sim, lead = 0, demo = true, yaw = 0, pitch = .3, dist = 9, libre = 0, vu = 0, pic = 0, sauv = 0, stag = 0, haute = 0, basse = 0, gagne = false; const cam = { x: 0, y: 5, z: 20, tx: 0, ty: 0, tz: 0 }, T = {}, touch = { x: 0, z: 0 };
 
 const ACT = [['◀ court', -1, 1], ['◀ marche', -1, 0], ['immobile', 0, 0], ['campé', 0, 2], ['marche ▶', 1, 0], ['court ▶', 1, 1]];
@@ -58,6 +60,7 @@ let last = performance.now(), acc = 0, moy = 16, img = 0;
 function boucle(now) {
   if (window.cordee?.fige) return; requestAnimationFrame(boucle); const raw = now - last, dt = Math.min(.05, raw / 1000); last = now; acc = Math.min(acc + dt, .05);
   while (acc >= 1 / 60) { commandes(); sim.step(1 / 60); acc -= 1 / 60; }
+  son.image(sim, lead, cam, dt, { zone: S.mode === 'force' ? 'chantier' : level.zones[level.etapes[S.zi].zone].id, jambes: vue.P, sommet: gagne });
   if (S.mode !== 'force') {
     const P = sim.players, p = P[lead], y = Math.max(0, Math.round(p.y)); let e = 0; level.etapes.forEach((E, i) => { if (p.y > E.base - 1) e = i; });
     if (level.etapes[e].zone !== level.etapes[S.zi].zone && p.ground > 0) { const m = e > S.zi; S.zi = e; if (m && S.mode === 'grimpe') note(`Nouveau thème : ${level.zones[level.etapes[e].zone].nom}`); peindre(); } else if (p.ground > 0) S.zi = e;
@@ -157,6 +160,12 @@ const mode = m => { if (S.mode === 'ligne') { ligne.quitter(); demo = true; } S.
 $('m-force').onclick = () => mode('force'); $('m-grimpe').onclick = () => mode('grimpe'); $('b-touches').onclick = () => { const o = $('touches').hidden; $('touches').hidden = !o; $('b-touches').setAttribute('aria-expanded', o); }; $('b-regl').onclick = () => { $('regl').hidden = !$('regl').hidden; peindre(); };
 $('nb').oninput = e => { S.n = +e.target.value; partir(); peindre(); }; $('lg').oninput = e => { if (S.mode === 'ligne') { ligne.dire({ a: 'regler', lg: +e.target.value }); return; } S.lg = +e.target.value; sim.lmax = S.lg; sim.links.forEach(l => l.L = Math.min(l.L, S.lg)); peindre(); };
 $('demo').onclick = e => { demo = true; S.bots = 'suivent'; partir(); peindre(); e.target.blur(); }; $('reprendre').onclick = e => { e.target.blur(); changer('On retrouve ta tour…', () => { demo = false; tour(S.graine); partir(S.zi, reprise(level, S.ici)); }); }; $('reset').onclick = e => { e.target.blur(); if (S.mode === 'ligne') partir(0); else changer('On plie une nouvelle tour…', () => { tour(); partir(0); }); };
+// Le son : il ne peut démarrer qu'après un premier geste, c'est la règle des navigateurs.
+for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, () => son.reveiller(), { capture: true, passive: true });
+const peindreSon = () => { for (const [i, v] of [['v-mus', S.mus], ['v-eff', S.eff]]) { $(i).value = Math.round(v * 100); $(i + 'v').textContent = Math.round(v * 100); } $('b-son').setAttribute('aria-pressed', S.muet); $('b-son').textContent = S.muet ? 'Remettre le son' : 'Couper le son'; };
+const reglerSon = o => { Object.assign(S, o); son.regler({ musique: S.mus, effets: S.eff, muet: S.muet }); peindreSon(); sauve(); };
+$('v-mus').oninput = e => reglerSon({ mus: e.target.value / 100, muet: false }); $('v-eff').oninput = e => reglerSon({ eff: e.target.value / 100, muet: false }); $('b-son').onclick = e => { reglerSon({ muet: !S.muet }); e.target.blur(); }; peindreSon();
+addEventListener('keydown', e => { if (e.key?.toLowerCase() !== 'm' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target.matches?.('input') && e.target.type !== 'range')) return; reglerSon({ muet: !S.muet }); note(S.muet ? 'Son coupé. M pour le remettre.' : 'Son remis.'); });
 const JEU = /^(Key[WASDERF]|Arrow|Space|Shift|Digit[1-8])/;
 addEventListener('keydown', e => { if (S.mode === 'force' || e.ctrlKey || e.metaKey || e.altKey || !JEU.test(e.code) || (e.target.matches?.('input') && e.target.type !== 'range') || (e.code === 'Space' && e.target.matches?.('button'))) return; e.preventDefault(); const d = e.code.match(/Digit(\d)/); if (d) { if (S.mode === 'grimpe' && +d[1] <= S.n) { lead = d[1] - 1; demo = false; note(`Tu joues ${JOUEURS[lead][0]}`); } return; } if (e.code !== 'ShiftLeft') prendre(); T[e.code] = true; });
 addEventListener('keyup', e => { T[e.code] = false; }); addEventListener('blur', () => { for (const k in T) T[k] = false; });
@@ -172,4 +181,4 @@ document.querySelectorAll('[data-t]').forEach(b => { const k = b.dataset.t; b.ad
 addEventListener('resize', () => vue.taille(innerWidth, innerHeight));
 vue.qual = S.qual === 'legere' ? 0 : 2; vue.taille(innerWidth, innerHeight);
 Promise.race([document.fonts.load('700 34px Figtree'), new Promise(r => setTimeout(r, 1500))]).catch(() => { }).then(() => setTimeout(() => { vue.construire(S.style, level); vue.persos(S.n); partir(0); peindre(); if (ATELIER) atelier = ATELIER.ouvrir({ level: () => level, sim: () => sim, lead: () => lead, partir, demo: v => { demo = v; }, note, vue: () => { yaw = yawAuto(); place(1); } }), atelier.lancer(); else if (HUB) rejoindreHub(); else note('Démo automatique. Appuie sur une touche ou clique pour jouer.', 6000); requestAnimationFrame(t => { last = t; boucle(t); }); }, 30));
-window.cordee = { S, boucle, get ligne() { return ligne; }, get sim() { return sim; }, get atelier() { return atelier; }, vue, partir, cam, libre: v => { demo = v; }, joue: v => { demo = !v; }, avance: s => { for (let i = 0; i < s * 60; i++) { commandes(); sim.step(1 / 60); } for (let i = 0; i < 60; i++) { yaw = yawAuto(); place(1); vue.corde(sim, 1 / 60, S.mode === 'force' ? 500 : 0); } } };
+window.cordee = { S, son, boucle, get ligne() { return ligne; }, get sim() { return sim; }, get atelier() { return atelier; }, vue, partir, cam, libre: v => { demo = v; }, joue: v => { demo = !v; }, avance: s => { for (let i = 0; i < s * 60; i++) { commandes(); sim.step(1 / 60); } for (let i = 0; i < 60; i++) { yaw = yawAuto(); place(1); vue.corde(sim, 1 / 60, S.mode === 'force' ? 500 : 0); } } };

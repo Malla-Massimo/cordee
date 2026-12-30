@@ -46,13 +46,16 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:0 16px 14px;display:flex;f
 <nav><button id="m-grimpe" aria-pressed="true">Grimper</button><button id="m-ligne" aria-pressed="false" hidden>En ligne</button><button id="m-force" aria-pressed="false">Test de force</button><button id="b-regl" aria-pressed="false">Réglages</button></nav>
 <aside id="regl" hidden>
 <div class="ch"><button id="b-touches" aria-expanded="false" aria-controls="touches">Voir les touches</button></div>
-<dl id="touches" hidden><dt>ZQSD</dt><dd>bouger, conduire</dd><dt>Souris</dt><dd>regarder</dd><dt>Espace</dt><dd>sauter, se hisser</dd><dt>Maj</dt><dd>courir, foncer</dd><dt>E</dt><dd>s'accrocher, tenir bon, tirer un équipier</dd><dt>F</dt><dd>frapper avec la batte</dd><dt class="seul">1 à 8</dt><dd class="seul">changer de grimpeur</dd></dl>
+<dl id="touches" hidden><dt>ZQSD</dt><dd>bouger, conduire</dd><dt>Souris</dt><dd>regarder</dd><dt>Espace</dt><dd>sauter, se hisser</dd><dt>Maj</dt><dd>courir, foncer</dd><dt>E</dt><dd>s'accrocher, tenir bon, tirer un équipier</dd><dt>F</dt><dd>frapper avec la batte</dd><dt>M</dt><dd>couper ou remettre le son</dd><dt class="seul">1 à 8</dt><dd class="seul">changer de grimpeur</dd></dl>
 <div id="salle" hidden><h2>Ta cordée : <span id="code"></span></h2><ul id="cordee"></ul><div class="ch"><button id="copier">Copier le lien d'invitation</button><button id="quitter">Quitter</button></div></div>
 <div class="seul"><h2>Aller voir un thème (pour tester)</h2><div class="ch" id="zones"></div></div>
 <div class="seul"><h2><label for="nb">Joueurs enchaînés : <span id="nbv"></span></label></h2><input type="range" id="nb" min="2" max="8">
 <h2>Les autres joueurs</h2><div class="ch" id="bots"></div></div>
 <div class="chef"><h2><label for="lg">Longueur de chaîne : <span id="lgv"></span> m</label></h2><input type="range" id="lg" min="3" max="8" step=".5">
 </div>
+<h2><label for="v-mus">Musique : <span id="v-musv"></span> %</label></h2><input type="range" id="v-mus" min="0" max="100" step="5">
+<h2><label for="v-eff">Bruitages : <span id="v-effv"></span> %</label></h2><input type="range" id="v-eff" min="0" max="100" step="5">
+<div class="ch"><button id="b-son" aria-pressed="false">Couper le son</button></div>
 <h2>Rendu</h2><div class="ch" id="styles"></div>
 <h2>Qualité</h2><div class="ch" id="qual"></div>
 <h2 class="chef" id="h-partie">Partie</h2><div class="ch"><button id="reprendre" class="seulr" hidden></button><button id="reset" class="chef">Nouvelle tour</button><button id="demo" class="seul">Relancer la démo</button></div>
