@@ -27,6 +27,7 @@ Pour l'essayer dans le Hub sans Docker, depuis le dossier du Hub : `npm run essa
 - `maquette/` : la page du jeu. `sim.js` (physique) et `level.js` (tour) servent aussi au serveur.
 - `maquette/engins.js` : voiture, train, canon, lasers. `maquette/dessins.js` : leur apparence.
 - `maquette/epreuves.js` : grues, ventilos flottants, grande roue, rouages, bascules… `maquette/decors.js` : leur apparence.
+- `maquette/nouveaux.js` : pont-levis, tapis volant, chemin de mémoire, blocs bicolores, rafales, aimants. `maquette/decors2.js` : leur apparence.
 - `maquette/finale.js` : la fin de partie. Il compte les stats pendant la montée, puis enlève les chaînes et arbitre la bagarre à la batte. `maquette/fete.js` : son affichage, avec les feux d'artifice et le podium.
 - `maquette/son.js` : écoute la partie et décide quoi faire entendre. `maquette/bruits.js` : les bruitages. `maquette/musiques.js` : une musique par thème. Tout est calculé, il n'y a aucun fichier son.
 - `serveur/tours.js` : prépare les tours des prochaines parties dans un fil à part.

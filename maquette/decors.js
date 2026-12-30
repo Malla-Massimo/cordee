@@ -1,6 +1,7 @@
 // Dessins des épreuves suspendues (epreuves.js). FIXES : posés dans l'étape. MOBILES : chacun dans son groupe, animé par animer().
 import * as THREE from './lib/three.module.min.js';
 import { phase } from './defis.js';
+import { FIXES2, MOBILES2, TOURNE2, garnir2, animer2 } from './decors2.js';
 const ROUGE = '#f2482f', JAUNE = '#ffc21f', BLEU = '#1fa3e0', BLANC = '#fffaf0', NOIR = '#26272d', VERT = '#3bb54a', ACIER = '#8d9098', FONTE = '#4b4d50', BOIS = '#c99556', ROUILLE = '#c0633a', GRUE = '#f0a81c';
 const COULEURS = [ROUGE, BLEU, JAUNE, VERT, '#8b5cd6', '#e08a1e'];
 const ficelle = (k, x, y, z, L = 14, r = .025) => k.cyl(r, r, L, BLANC, 'mat', x, y + L / 2, z, 0, 0, 0, 4);
@@ -100,11 +101,12 @@ export function supports(k, c, y0) {
   if (c.kind === 'balance') for (const t of [-1, 1]) { k.at(...P(0, c.h / 2 + c.mv.L, t * (c.d / 2 - .15)), yaw); treillis(k, 4.6, .4, .4, '#e2751b'); for (const s of [-1, 1]) ficelle(k, s * 2, .2, 0, 7); }
   if (c.kind === 'planche') { for (const t of [-1, 1]) { k.at(...P(0, 1, t * (c.d / 2 + .05)), yaw); k.cyl(.035, .035, 2.05, '#c9a86a', 'bois', 0, 0, 0, 0, 0, 1.571, 5); k.cyl(.03, .03, 1, '#c9a86a', 'bois', .8, -.45, 0, 0, 0, 0, 5); if (c.rg % 3 === 0) ficelle(k, .8, 0, 0, 12); } }
 }
-export const tourne = new Set(['roche', 'nacelle', 'pale', 'rouage', 'bascule', 'balance', 'ventilo', 'danse', 'rayon', 'pics', 'porte', 'broyeur', 'barrage', 'cabine', 'planche', 'tronc']);
+Object.assign(FIXES, FIXES2); Object.assign(MOBILES, MOBILES2);
+export const tourne = new Set([...TOURNE2, 'roche', 'nacelle', 'pale', 'rouage', 'bascule', 'balance', 'ventilo', 'danse', 'rayon', 'pics', 'porte', 'broyeur', 'barrage', 'cabine', 'planche', 'tronc']);
 // Prépare les sous-pièces d'un groupe mobile. K fabrique un groupe à partir d'un dessin.
 export function garnir(g, c, K, G0, y0) {
   const u = g.userData, ajoute = (f, y = 0) => { const h = K(q => f(q, c)); h.position.y = y; g.add(h); return h; };
-  if (c.kind === 'balance') u.cables = ajoute(MOBILES.cables, c.h / 2);
+  garnir2(g, c, K); if (c.kind === 'balance') u.cables = ajoute(MOBILES.cables, c.h / 2);
   if (c.kind === 'porte') u.traits = [0, 1, 2].map(n => ajoute(q => MOBILES.fermee(q, c, n))); if (c.kind === 'broyeur') u.lattes = ajoute(MOBILES.lattes, c.h / 2);
   if (c.kind === 'rayon') u.traits = [0, 1, 2].map(n => ajoute(q => MOBILES.trait(q, c, n))); if (c.kind === 'pics') u.pointes = ajoute(MOBILES.pointes);
   if (c.kind === 'danse') { u.dalles = [0, 1].map(j => ajoute(q => MOBILES.dalles(q, c, j), c.h / 2)); u.halo = ajoute(MOBILES.halo, c.h / 2); }
@@ -112,7 +114,7 @@ export function garnir(g, c, K, G0, y0) {
   g.rotation.order = c.kind === 'tronc' ? 'YZX' : 'YXZ'; if (c.kind === 'tronc') g.rotation.z = c.incl;
 }
 export function animer(g, c, T, dt) {
-  const u = g.userData, R = g.rotation;
+  const u = g.userData, R = g.rotation; animer2(g, c, T, dt);
   if (c.kind === 'roche') { const s = c.v === 1 ? .03 * Math.min(1, c.w8 * 2) : 0; R.y = c.yaw + (c.om ? c.a || 0 : 0); R.x = Math.sin(T * 47) * s; R.z = Math.sin(T * 55) * s; }
   else if (c.kind === 'nacelle' || c.kind === 'pale') R.y = c.yaw + (c.a || 0);
   else if (c.kind === 'rouage') R.z = -c.sens * T / c.r + (c.rg % 2 ? .196 : 0);

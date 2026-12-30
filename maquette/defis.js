@@ -4,7 +4,7 @@ import { lancer, place } from './engins.js';
 const cl = (v, a, b) => v < a ? a : v > b ? b : v, sm = v => v * v * (3 - 2 * v);
 
 // ---- le rythme : Espace, au moment où la note passe dans la cible. La cordée partage quelques vies ----
-export const TOL = .27, VIES = 3; // marge autour du temps, en secondes ; ratés permis
+export const TOL = .13, VIES = 3; // marge autour du temps, en secondes ; ratés permis
 export const temps = (D, j) => D.T[j];
 const passee = (D, w) => { let j = -1; while (j < D.T.length - 1 && D.T[j + 1] <= w) j++; return j; }; // la dernière note jouée
 function balayer(sim, c, L) { c.v = 3; c.w8 = 0; for (const p of L) { const x = p.x - c.x, z = p.z - c.z, d = Math.hypot(x, z) || 1, a = c.cap + 1.571; Object.assign(p, { siege: -1, vol: .5, ground: 0, col: null, coyote: 0, vx: x / d * 5 + Math.sin(a) * 9, vz: z / d * 5 + Math.cos(a) * 9, vy: 6.5, dit: p.i === c.qui ? 'rate' : 'balaye' }); } }
@@ -16,7 +16,7 @@ export function danser(sim, c, h) {
     for (const p of P) if (p.siege < 0 && p.par < 0 && !(p.vol > 0) && p.ground > 0 && p.col === c) { Object.assign(p, { siege: c.i, place: Math.max(0, ...L.map(q => q.place + 1)), bon: passee(D, c.w8 + 1), da: 1, avis: '', hop: 0, grab: null, pend: 0 }); L.push(p); } // un retardataire remonté à la chaîne
     c.w8 += h; const w = c.w8, k = passee(D, w); let faute = -1;
     for (const p of L) { if (p.in.jump && !p.da) { p.hop = .42; let j = Math.max(0, k); if (j < N - 1 && D.T[j + 1] - w < Math.abs(w - D.T[j])) j++; const e = w - D.T[j]; // la note la plus proche, et l'écart
-        if (p.bon < j) { if (Math.abs(e) <= TOL) { p.bon = j; p.avis = Math.abs(e) < .1 ? 'parfait' : 'bien'; p.avT = w; } else if (w > D.T[0] - .8) { p.avis = e < 0 ? 'tot' : 'tard'; p.avT = w; } } } p.da = p.in.jump ? 1 : 0; }
+        if (p.bon < j) { if (Math.abs(e) <= TOL) { p.bon = j; p.avis = Math.abs(e) < .065 ? 'parfait' : 'bien'; p.avT = w; } else if (w > D.T[0] - .8) { p.avis = e < 0 ? 'tot' : 'tard'; p.avT = w; } } } p.da = p.in.jump ? 1 : 0; }
     const j = passee(D, w - TOL); if (j > c.juge) { c.juge = j; for (const p of L) if (p.bon < j) { faute = p.i; if (p.avis !== 'tot' || w - p.avT > .7) { p.avis = 'rate'; } p.avT = w; } if (j < 2) faute = -1; } // les deux premières notes sont pour apprendre
     c.s = k < 0 ? 0 : Math.min(1, (k + sm(cl((w - D.T[k]) / .45, 0, 1))) / N);
     if (!sim.client) { if (!L.length) { c.v = 3; c.w8 = 0; } else if (faute >= 0 && --c.vies <= 0) { c.qui = faute; balayer(sim, c, L); } else if (w > D.T[N - 1] + .6) { c.v = 3; c.w8 = 0; const g = 20 * (c.g || 1), d = Math.hypot(D.arr.x - c.x, D.arr.z - c.z), T = Math.max(.8, d / 16); L.forEach((p, i) => { const q = place(D.arr, i, L.length); lancer(p, ...q, T, g); p.g = c.g || 1; p.k = c.route; p.voie = c.voie || null; p.dit = 'bravo'; }); } }
@@ -33,7 +33,7 @@ export function pieges(sim) {
   for (const p of sim.players) { if (p.par >= 0 || p.siege >= 0 || p.vol > 0) continue;
     for (const c of p.near) {
       if (c.eclat && !c.barrage && p.noGrab < .2 && allume(c, sim.t)) { const q = local(c, p.x, p.y + .8, p.z); if (Math.abs(q[0]) < .75 && Math.abs(q[1]) < c.hy + .72 && Math.abs(q[2]) < c.hz + .28) { const n = p.grab?.n || [0, 0, 0]; if (c.pics) { if (!p.grab) continue; p.grab = null; p.noGrab = .9; p.sonne = .35; p.vx = n[0] * 7.5; p.vz = n[2] * 7.5; p.vy = 3.5; p.dit = 'pics'; continue; } p.grab = null; p.noGrab = .75; p.vx += n[0] * 3.5; p.vz += n[2] * 3.5; p.vy = 1; p.dit = 'grille'; } }
-      if (c.barrage && p.noGrab < .2 && !(p.pend > .1) && !(p.sonne > 0) && (!c.eclat || allume(c, sim.t))) { const q = local(c, p.x, p.y + .75, p.z); if (Math.abs(q[0]) < c.hx + .2 && Math.abs(q[1]) < .78 && Math.abs(q[2]) < c.hz + .25) { const f = c.vers || [-c.m[0], -c.m[6]]; p.vx += f[0] * 7; p.vz += f[1] * 7; p.vy = 3.5; p.ground = 0; p.coyote = 0; p.sonne = .5; p.noGrab = .7; p.grab = null; p.dit = 'barrage'; } } // hors de la nacelle, par le côté ouvert, ou là où dit vers
+      if (c.barrage && p.noGrab < .2 && !(p.pend > .1) && !(p.sonne > 0) && (!c.eclat || allume(c, sim.t))) { const q = local(c, p.x, p.y + .75, p.z); if (Math.abs(q[0]) < c.hx + .2 && Math.abs(q[1]) < Math.max(.78, c.hy + .7) && Math.abs(q[2]) < c.hz + .25) { const f = c.vers || [-c.m[0], -c.m[6]]; const F = 7 * (c.fort || 1); p.vx = f[0] * F; p.vz = f[1] * F; p.vy = 3.5 * (c.fort || 1); p.ground = 0; p.coyote = 0; p.sonne = .5; p.noGrab = .7; p.grab = null; p.dit = c.kind === 'piques' ? 'pics' : 'barrage'; } } // hors de la nacelle, par le côté ouvert, ou là où dit vers
       if (c.haie && !(p.haie > sim.t)) { const q = local(c, p.x, p.y + .75, p.z); if (Math.abs(q[0]) < c.hx + .32 && Math.abs(q[1]) < c.hy + .7 && Math.abs(q[2]) < c.hz + .3 && (p.grab?.c.prise || p.fil)) { p.grab = null; p.fil = null; p.noGrab = .9; p.haie = sim.t + 1; p.vx *= -.25; p.vz *= -.25; p.vy = 2; p.dit = 'haie'; } }
     } }
 }

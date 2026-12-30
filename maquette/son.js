@@ -68,6 +68,18 @@ export class Son {
     this.action += (vif - this.action) * Math.min(1, dt * (vif > this.action ? 1.6 : .22)); const f = 18000 * .035 ** Math.min(1, this.chute * 1.5), k = danse ? .28 : 1 - Math.min(.35, this.chute * .4), a = danse ? 0 : this.action * .75;
     if (Math.abs(f - (this.f0 ?? 0)) > f * .03) this.voile.frequency.setTargetAtTime(this.f0 = f, t, .12); if (Math.abs(k - (this.k0 ?? 0)) > .02) this.creux.gain.setTargetAtTime(this.k0 = k, t, .25); if (this.air) { if (Math.abs(a - (this.air.a0 ?? 0)) > .02) this.air.ga.gain.setTargetAtTime(this.air.a0 = a, t, .2); if (t > this.air.fin + PAUSE) this.lancerAir(); }
   }
+  // La plateforme à rythme a son propre air, écrit sur ses notes : grosse caisse sur chaque temps, charleston entre les deux, et la mélodie joue exactement les notes à taper.
+  orchestre(sim, p) {
+    const c = p.siege >= 0 && sim.cols[p.siege], D = c?.danse, C = this.ctx; if (!D || c.v !== 1) { this.mesure = null; return; }
+    if (this.mesure?.c !== c || c.w8 < this.mesure.w - .5) this.mesure = { c, w: c.w8, a: c.w8 + .02 }; const M = this.mesure, fin = c.w8 + .16, t0 = C.currentTime - c.w8, d = D.pas / 2; M.w = c.w8;
+    const hz = n => 110 * 2 ** (n / 12), RACINE = [0, -4, 3, -2], GAMME = [12, 15, 19, 22, 24, 19, 15, 17], AIR = [4, 2, 3, 1, 5, 4, 7, 2, 0, 3, 4, 6];
+    const son = (t, type, f, v, l, o = {}) => { const s = C.createOscillator(), g = C.createGain(); s.type = type; s.frequency.setValueAtTime(f, t); if (o.f) s.frequency.exponentialRampToValueAtTime(o.f, t + (o.l || l)); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.exponentialRampToValueAtTime(.001, t + l); s.connect(g); g.connect(this.busM); s.onended = () => g.disconnect(); s.start(t); s.stop(t + l + .02); };
+    const souffle = (t, v, l) => { if (!this.gresil) { const b = this.gresil = C.createBuffer(1, HZ / 4 | 0, HZ), a = b.getChannelData(0); let q = 0; for (let i = 0; i < a.length; i++) { const r = Math.random() * 2 - 1; a[i] = (r - q) * .5; q = r; } } const s = C.createBufferSource(), g = C.createGain(); s.buffer = this.gresil; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + l); s.connect(g); g.connect(this.busM); s.onended = () => g.disconnect(); s.start(t); s.stop(t + l); };
+    for (let k = Math.ceil((M.a - D.t0) / d - 1e-6); D.t0 + k * d < fin; k++) { const w = D.t0 + k * d, t = Math.max(C.currentTime, t0 + w), b = k >> 1, r = RACINE[(b >> 2) & 3]; if (k < -8 || b > D.n) continue;
+      if (k & 1) { souffle(t, .16, .05); son(t, 'triangle', hz(r - 12), .3, d * .8); } else { son(t, 'sine', 150, .95, .26, { f: 44, l: .11 }); souffle(t, b & 1 ? .4 : .07, b & 1 ? .13 : .04); son(t, 'triangle', hz(r - (b & 1 ? 0 : 12)), .42, d * 1.2); } }
+    D.T.forEach((w, j) => { if (w < M.a || w >= fin) return; const t = Math.max(C.currentTime, t0 + w), b = Math.round((w - D.t0) / D.pas), r = RACINE[(b >> 2) & 3], f = hz(r + GAMME[AIR[j % 12]]); son(t, 'square', f, .13, .34); son(t, 'triangle', f * 2, .24, .5); son(t, 'sine', f * 1.5, .1, .4); });
+    M.a = fin;
+  }
   regarder(sim) { // l'état de départ, à comparer aux images suivantes
     this.sim = sim; this.nb = sim.players.length; this.G = sim.players.map(p => ({ x: p.x, y: p.y, z: p.z, sol: p.ground > 0, air: 0, vy: 0, pas: 0, d: 0, grab: p.grab?.c, pend: p.pend, reb: p.rebond, vol: p.vol, ko: p.ko, coup: p.coup, son: p.sonne, ng: p.noGrab, his: p.hisse, bat: p.batte, siege: p.siege, crie: false })); this.L = sim.links.map(e => ({ L: e.L, T: e.T, m: 0 })); this.E = new Map(); const C = sim.cols;
     this.D = { souffle: C.filter(c => c.souffle), laser: C.filter(c => c.eclat || c.laser), boule: C.filter(c => c.boule), treuil: C.filter(c => c.mv && TREUILS.has(c.kind)), coup: C.filter(c => c.mv && COUPS.has(c.kind)), pale: C.filter(c => c.mv && (c.kind === 'pale' || c.kind === 'helice')) };
@@ -118,7 +130,8 @@ export class Son {
     for (const c of sim.ports) { const v = c.v === 1 || c.v === 3; if (c.kind === 'drone') this.fond('drone', v ? .34 : .2, v ? 1.2 : 1, c); else if (v) this.fond('poulie', c.v === 1 ? .4 : .2, 1, c); }
     for (const c of sim.geants) if (Math.abs(c.v) > .15) this.fond('roule', cl(Math.abs(c.v) * .3, 0, .6), .7 + Math.abs(c.v) * .2, c);
     // Le rythme : un battement par temps, et une note qui monte à chaque touche réussie.
-    for (const c of sim.danses) { const e = this.suivi(c), D = c.danse, bord = moi.siege === c.i, o = bord ? null : c; if (c.v === 1) { const x = Math.floor((c.w8 - D.t0) / D.pas); if (x !== e.x && e.v === 1 && x >= -4 && x < D.n) this.jouer(x < 0 ? 'tic' : 'toc', o, bord ? .5 : .3); e.x = x;
+    this.orchestre(sim, moi);
+    for (const c of sim.danses) { const e = this.suivi(c), D = c.danse, bord = moi.siege === c.i, o = bord ? null : c; if (c.v === 1) { const x = Math.floor((c.w8 - D.t0) / D.pas); if (x !== e.x && e.v === 1 && x >= -4 && x < D.n) this.jouer(x < 0 ? 'tic' : 'toc', o, bord ? x < 0 ? .5 : this.musique < .1 ? .5 : .12 : .3); e.x = x;
         const G = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], b = moi.siege === c.i ? moi.bon : Math.max(-1, ...sim.players.filter(p => p.siege === c.i).map(p => p.bon)); if (b > e.bon && b >= 0) this.jouer('juste', o, .6, 2 ** (G[Math.min(b, 10)] / 12)); e.bon = b; }
       else if (e.v === 1 && c.v === 3) { this.jouer(c.s > .96 || (e.s > .96) ? 'bravo' : 'rate', o, .8); if (!(e.s > .96)) this.jouer('choc', o, .8); } e.v = c.v; e.s = c.s; }
   }
