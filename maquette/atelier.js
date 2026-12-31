@@ -2,7 +2,7 @@
 import { rank } from './sim.js';
 import { reprise } from './level.js';
 import { asseoir, assis, piste, VOIES, LARGE } from './engins.js';
-export const TOUR = 100; // une tour où chaque épreuve existe au moins une fois
+export const TOUR = 173; // une tour où chaque épreuve existe au moins une fois
 // [nom technique, titre, ce qu'il faut faire]. Le nom technique « voiture:trou » pose la cordée juste avant cet obstacle.
 export const LISTE = [
   ['Rythme et raccourcis', [
@@ -11,17 +11,17 @@ export const LISTE = [
     ['voie:mur', 'Raccourci : mur géant', 'Suis le tuyau, puis E pour t’accrocher au grillage. Laser orange ou pics qui tremblent : ça arrive.']]],
   ['Voiture', [
     ['voiture', 'La route entière', 'N’importe qui à bord peut démarrer en avançant. Ceux qui ne sont pas montés se font traîner. Maj pour foncer.'],
-    ['voiture:trou', 'Trou dans la route', 'Contourne le trou. Si vous tombez : Espace pour sauter de la voiture, E pour attraper le mur, puis remontez de panneau en panneau, entre les lasers.'], ['voiture:bloc', 'Blocs', 'Passe à côté. En rentrant dedans à pleine vitesse, vous passez tous par-dessus le pare-brise.'], ['voiture:glisse', 'Blocs qui traversent', 'Quatre ou cinq blocs à la suite, à contresens les uns des autres. En toucher un vous éjecte.'], ['voiture:rampe', 'Rampe et saut', 'Vise la rampe et prends de la vitesse.'], ['voiture:eol', 'Éolienne', 'Passe entre deux pales. La moindre touche jette la voiture hors de la route : saute et attrape le mur.']]],
+    ['voiture:trou', 'Trou dans la route', 'Contourne le trou. Si vous tombez : Espace pour sauter de la voiture, E pour attraper le mur, puis remontez de petit panneau en petit panneau, d’un bond, entre les lasers.'], ['voiture:bloc', 'Blocs', 'Passe à côté. En rentrant dedans à pleine vitesse, vous passez tous par-dessus le pare-brise.'], ['voiture:glisse', 'Blocs qui traversent', 'Quatre ou cinq blocs à la suite, à contresens les uns des autres. En toucher un vous éjecte.'], ['voiture:rampe', 'Rampe et saut', 'Vise la rampe et prends de la vitesse.'], ['voiture:eol', 'Éolienne', 'Passe entre deux pales. La moindre touche jette la voiture hors de la route : saute et attrape le mur.']]],
   ['Train', [
     ['train', 'La voie entière', 'Avance pour partir. Un appui à gauche ou à droite change de voie.'],
     ['train:trou', 'Rail cassé', 'Change de voie avant le trou. En bas, il faut remonter trois panneaux, d’un bond à l’autre.'], ['train:wagon', 'Wagon à l’arrêt', 'Change de voie avant le wagon.'], ['train:bloc', 'Caisse sur la voie', 'Change de voie.'], ['train:barre', 'Barrière', 'Espace pour faire sauter le train.']]],
   ['Grimper', [
-    ['filet', 'Grillage à lasers et à pics', 'E pour t’accrocher, traverse sur le côté, passe au bon moment.'], ['murs', 'De mur en mur', 'Accroché, Espace pour sauter en face, en gardant E.'], ['paroi', 'Cheminée à panneaux', 'E pour t’accrocher. Les panneaux coulissent : en haut de l’un, Espace quand le suivant passe au-dessus, en gardant E.'], ['levis', 'Pont-levis', 'Grimpez en haut du panneau : quand la moitié de la cordée est accrochée, il bascule et devient un pont.'], ['os', 'Treillis d’os', 'Des os fins comme des poutres. Monte d’os en os.'], ['echafaud', 'Échafaudage', 'Trouve le trou de chaque étage.'], ['conteneurs', 'Conteneurs empilés', 'E pour attraper le bord, Espace pour te hisser.'], ['silo', 'Escalier du silo', 'Monte autour de la cuve. Les lasers et les pointes jettent dans le vide : passe quand ils s’éteignent.']]],
+    ['filet', 'Grillage à lasers et à pics', 'E pour t’accrocher, traverse sur le côté, passe au bon moment.'], ['murs', 'De mur en mur', 'Accroché, Espace pour sauter en face, en gardant E.'], ['paroi', 'Cheminée à panneaux', 'E pour t’accrocher. Les panneaux coulissent : en haut de l’un, Espace quand le suivant passe au-dessus, en gardant E.'], ['levis', 'Pont-levis', 'Grimpez en haut du panneau : quand la moitié de la cordée est accrochée, il bascule et devient un pont.'], ['os', 'Treillis d’os', 'Plusieurs chemins d’os partent ensemble, un seul va jusqu’en haut. Un os fendu lâche presque aussitôt : saute sur le chemin d’à côté.'], ['echafaud', 'Échafaudage', 'Trouve le trou de chaque étage.'], ['conteneurs', 'Conteneurs empilés', 'E pour attraper le bord, Espace pour te hisser.'], ['silo', 'Escalier du silo', 'Une porte laser avant chaque marche. Deux portes de suite ne s’ouvrent jamais ensemble : passe-les une par une, et ne traîne pas devant les pointes.']]],
   ['Nouveaux, sans poings ni lasers', [
     ['tapisvolant', 'Tapis volant', 'Il part du côté où vous vous penchez. Tous ensemble, glissez-le entre les colonnes.'],
-    ['memoire', 'Chemin de mémoire', 'Les bonnes dalles s’allument l’une après l’autre, puis s’éteignent. Retiens le chemin : les autres lâchent aussitôt.'],
+    ['memoire', 'Chemin de mémoire', 'Sept dalles de large. Les bonnes s’allument l’une après l’autre, puis s’éteignent. Retiens le chemin : les autres lâchent aussitôt.'],
     ['bicolore', 'Blocs bicolores', 'Bleu et orange ne sont pas solides en même temps. Quand un bloc clignote, il va disparaître.'],
-    ['rafale', 'Passerelle à rafales', 'Quand le voyant orange clignote, le vent arrive. Mets-toi derrière un panneau vert, posé entre deux turbines, ou garde E pour te cramponner.'],
+    ['rafale', 'Passerelle à rafales', 'Quand le voyant orange clignote, le vent arrive. Il ne souffle que devant les turbines : arrête-toi entre deux, sur le vert, ou garde E pour te cramponner.'],
     ['aimant', 'Aimants géants', 'Mets-toi sous l’aimant quand il descend : il te soulève et te dépose plus haut.']]],
   ['Escalade, sans jamais se poser', [
     ['falaise', 'Falaise à traverser', 'E pour t’accrocher. Avance de côté, puis Espace en poussant vers la roche suivante. Les pans fissurés se décrochent.'],
@@ -50,7 +50,7 @@ export function lieux(l, id) {
 }
 export function ouvrir(A) { // A : ce que main.js nous prête
   let mem = {}; try { mem = JSON.parse(localStorage.getItem('cordee-atelier') || '{}') || {}; } catch { }
-  const sauve = () => { try { localStorage.setItem('cordee-atelier', JSON.stringify(mem)); } catch { } }; if (mem._v !== 4) { for (const k in mem) if (mem[k]?.v === 'ko' || mem[k]?.n && !mem[k].v) delete mem[k]; else if (mem[k]?.n) mem[k].n = ''; mem._v = 4; sauve(); } /* ce qui était à revoir a été refait : à noter de nouveau */ let cur = TOUT[0], n = 0, lieu = null, bas = 0, hors = 0, fait = false, voir = false;
+  const sauve = () => { try { localStorage.setItem('cordee-atelier', JSON.stringify(mem)); } catch { } }; if (mem._v !== 5) { for (const k in mem) if (mem[k]?.v === 'ko' || mem[k]?.n && !mem[k].v) delete mem[k]; else if (mem[k]?.n) mem[k].n = ''; mem._v = 5; sauve(); } /* ce qui était à revoir a été refait : à noter de nouveau */ let cur = TOUT[0], n = 0, lieu = null, bas = 0, hors = 0, fait = false, voir = false;
   document.body.classList.add('atelier');
   const liste = el('nav', { id: 'a-liste', ariaLabel: 'Mécaniques' }), compte = el('p', { id: 'a-compte' }), copier = el('button', { id: 'a-copier', textContent: 'Copier mon bilan' }), replier = el('button', { id: 'a-replier', textContent: 'Masquer la liste' });
   const cote = el('aside', { id: 'atelier' }, el('div', { id: 'a-tete' }, compte, copier), liste);

@@ -76,7 +76,7 @@ export const SAUT = -11.5; // la profondeur à partir de laquelle on peut sauter
 function sortir(c) { c.v = 4; c.w8 = 0; c.vh = Math.min(0, c.vh); c.vs *= .6; }
 const fond = (C, s, u) => C.obst.find(o => o.t === 'trou' && s > o.s && s < o.s + o.l + .5 && u > o.u0 - .8 && u < o.u1 + .8);
 function dehors(c, p, t) { const I = p.in, q = Math.hypot(I.x, I.z), T = fond(c.course, c.s, c.u), k = T ? 0 : -Math.sign(c.u), mx = T ? t.tx : -t.tz * k, mz = T ? t.tz : t.tx * k, F = 6.5; // sans direction, on part tout seul vers le mur
-  Object.assign(p, { siege: -1, ground: 0, col: null, coyote: 0, vol: 0, noGrab: 0, pend: 0, jumpHeld: true, vx: (q > .3 ? I.x / q : mx) * F, vy: 3.2, vz: (q > .3 ? I.z / q : mz) * F, k: c.route }); }
+  Object.assign(p, { siege: -1, ground: 0, col: null, coyote: 0, vol: 0, noGrab: 0, pend: 0, jumpHeld: true, vx: (q > .3 ? I.x / q : mx) * F, vy: 1, vz: (q > .3 ? I.z / q : mz) * F, k: c.route }); }
 // Un endroit dégagé un peu plus loin, où une autre voiture attendra la cordée.
 function relais(c) { const C = c.course, T = fond(C, c.s, c.u); for (let s = T ? T.s + T.l + 4.5 : c.s + 2; s < C.L - 14; s++) if (!C.obst.some(o => o.t !== 'rang' && o.s < s + 6 && o.s + (o.l || 1) > s - 3.5)) return s; return 0; }
 // Personne n'a sauté : au fond, tout le monde est éjecté vers la tour.
@@ -104,11 +104,11 @@ export function rouler(sim, c, h) {
     if (!train) { const I = D && !(D.ko > 0) ? D.in : null, cf = Math.cos(c.phi), sf = Math.sin(c.phi), hx = t.tx * cf - t.tz * sf, hz = t.tz * cf + t.tx * sf; if (I) { const f = D.robot ? 1 : 1.42; av = cl((I.x * hx + I.z * hz) * f, -1, 1); la = cl((-I.x * hz + I.z * hx) * f, -1, 1); turbo = I.run; if (Math.abs(la) < .2) la = 0; } // le volant se lit par rapport à la voiture
       if (c.rec === -1) c.rec = sim.t + 1.3; if (c.v === 1) c.w8 = Math.abs(av) + Math.abs(la) > .1 ? 0 : c.w8 + h; if (c.v === 1 && (!I || c.w8 > (D.robot ? 8 : 25))) { const r = volant(c, sim.t); av = r.av; la = r.la; } }
     else { let n = 0; for (const p of bord) if (!(p.ko > 0) && !(gens && p.robot)) { la += -p.in.x * t.tz + p.in.z * t.tx; n++; } la = cl(la / Math.max(1, n / 2), -1, 1); if (Math.abs(la) < .35) c.lb = 0; else if (c.v === 1 && !(c.lb > sim.t)) { const g = c.ln + Math.sign(la); if (c.lb === 0 || !c.lb || g >= 0 && g <= 3) { c.ln = g; c.lb = sim.t + .34; } } } // la moitié des joueurs suffit. Touche maintenue, on s'arrête au bord ; un appui de plus et on quitte les rails
-    // Tout le monde saute en même temps : l'engin saute.
+    // Tout le monde saute en même temps : le train saute. La voiture, elle, ne décolle que sur une rampe.
     let js = 0, nv = 0; if (c.v === 1) for (const p of bord) { if (p.ko > 0 || gens && p.robot) continue; nv++; if (p.in.jump && !p.jumpHeld) p.sautT = sim.t; p.jumpHeld = p.in.jump; if (sim.t - p.sautT < .45) js++; }
     if (pose) {
       const pente = t.p, but = train ? 13 - pente * 9 : av > .1 ? av * (turbo ? 16 : 11.5) : av < -.1 ? (c.vs > 1 ? 0 : av * 4.5) : 0; c.vs += cl(but - c.vs, (train || av < -.1 ? -20 : -6) * h, (train ? 6 : 9) * h);
-      if (js && js >= Math.ceil(nv / 2)) { c.vh = 7; c.h += .05; for (const p of bord) p.sautT = -9; }
+      if (train && js && js >= Math.ceil(nv / 2)) { c.vh = 7; c.h += .05; for (const p of bord) p.sautT = -9; }
     }
     if (train && c.v === 1) c.vu += cl(cl((-3.45 + 2.3 * c.ln - c.u) * 7, -8, 8) - c.vu, -60 * h, 60 * h);
     if (!train) { // comme une vraie voiture : les roues braquent, et c'est en avançant qu'elle tourne
@@ -125,16 +125,17 @@ export function rouler(sim, c, h) {
         else if (o.t === 'eol' && c.abri <= 0) { if (heurte(o, c.s, c.u, c.h, sim.t, hw)) { c.abri = 1.1; c.vu = -o.c * 32; c.vh = 4.2; c.h += .08; c.choc = .6; } } }
       if (c.v === 1 && c.s > C.L - 1) { c.v = 2; c.w8 = 0; c.cp = 0; c.s = C.L - 1; bord.sort((a, b) => a.i - b.i).forEach((p, i) => { const q = place(C.arr, i, bord.length); assis(sim, c, p, 0); lancer(p, ...q, .75, 20 * (c.g || 1)); p.g = c.g || 1; }); c.vs = 0; }
     } else if (c.v === 4) { // elle tombe profond avant qu'on puisse sauter : on attrape le bas du mur, et il faut tout remonter
-      c.vh = Math.max(-7.5, c.vh - 11 * h); c.h += c.vh * h; c.w8 += h; const T = fond(C, c.s, c.u); if (T) { const m = T.s + T.l - 2.1; const a = Math.max(T.u0, -hw) + 1, b = Math.min(T.u1, hw) - 1; if (c.s > m) { c.s = Math.max(m, c.s - 6 * h); c.vs = 0; } else c.s += (m - c.s) * 2 * h; c.u += (cl(c.u, Math.min(a, (a + b) / 2), Math.max(b, (a + b) / 2)) - c.u) * 3 * h; } /* elle glisse vers le mur : il est toujours à portée d'un saut */ else { c.u = cl(c.u, -hw - 2, hw + 2); c.vs *= 1 - 2 * h; }
+      c.vh = Math.max(-13, c.vh - 18 * h); c.h += c.vh * h; c.w8 += h; const T = fond(C, c.s, c.u); if (T) { const m = T.s + T.l - 2.1; const a = Math.max(T.u0, -hw) + 1, b = Math.min(T.u1, hw) - 1; if (c.s > m) { c.s = Math.max(m, c.s - 6 * h); c.vs = 0; } else c.vs += cl((m - c.s) / Math.max(.2, (c.h - SAUT) / 11) - c.vs, -5 * h, 5 * h); c.u += (cl(c.u, Math.min(a, (a + b) / 2), Math.max(b, (a + b) / 2)) - c.u) * 3 * h; } /* elle garde son élan et pique du nez, à peine guidée vers le mur : il reste à portée d'un saut */ else { c.u = cl(c.u, -hw - 2, hw + 2); c.vs *= 1 - 2 * h; }
       for (const p of bord) { const I = p.in, tenu = [P[p.i - 1], P[p.i + 1]].some(q => q && q.siege < 0 && (q.grab || q.ground > 0) && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > sim.lmax - .5); /* un voisin accroché l'arrache de son siège */ if (c.h < SAUT && !(p.ko > 0) && (I.jump && !p.jumpHeld || I.grab && c.h < SAUT - .8) || tenu) { dehors(c, p, t); if (tenu) { p.vx = p.vz = 0; p.vy = -1; } } p.jumpHeld = I.jump; }
-      const R = bord.filter(p => p.siege === c.i); if (c.h < -18.5 || !R.length && c.w8 > 2.6) { c.cp = relais(c); if (R.length) ejecter(sim, c, R); c.v = 2; c.w8 = 0; c.vs = c.vu = 0; } }
+      const R = bord.filter(p => p.siege === c.i); if (c.h < -20.5 || !R.length && c.w8 > 2.6) { c.cp = relais(c); if (R.length) ejecter(sim, c, R); c.v = 2; c.w8 = 0; c.vs = c.vu = 0; } }
   } else if (c.v === 5) { c.w8 += h; if (c.w8 > (train ? EPAVE : 2.6)) { c.v = 0; c.w8 = 0; }
   } else { c.w8 += h; if (c.w8 > (c.cp > 3 ? 1.5 : 4)) { c.v = 0; c.w8 = 0; } }
-  if (train) noter(c, c.s, c.u, c.h); piste(C.P, c.s, c.u, c.h, Q); { const f = Math.cos(c.phi), g = Math.sin(c.phi), x = Q.tx * f - Q.tz * g; Q.tz = Q.tz * f + Q.tx * g; Q.tx = x; } c.vx = Q.tx * c.vs; c.vz = Q.tz * c.vs; c.vy = 0; c.x = Q.x; c.y = Q.y; c.z = Q.z; c.cap = Math.atan2(Q.tx, Q.tz); c.pente = Q.p;
+  if (train) noter(c, c.s, c.u, c.h); piste(C.P, c.s, c.u, c.h, Q); { const f = Math.cos(c.phi), g = Math.sin(c.phi), x = Q.tx * f - Q.tz * g; Q.tz = Q.tz * f + Q.tx * g; Q.tx = x; } c.vx = Q.tx * c.vs; c.vz = Q.tz * c.vs; c.vy = 0; c.x = Q.x; c.y = Q.y; c.z = Q.z; c.cap = Math.atan2(Q.tx, Q.tz); c.pente = Q.p - nez(c);
   for (const p of bord) if (p.siege === c.i) assis(sim, c, p, h);
 }
+const nez = c => c.v === 4 && c.kind === 'voiture' ? Math.min(.75, -c.h * .13) : 0; // les roues avant tombent les premières
 export function assis(sim, c, p, h) {
-  const [a, b, y] = PLACES[c.kind][p.place] || [-1, 0, 1]; if (c.kind === 'train') { let k = 0; for (const w of W) if (Math.abs(w + a) < 1) k = w; wagon(c, k, Q2); const e = a + k, tx = Q2.tx, tz = Q2.tz; Q2.x += tx * e - tz * b; Q2.z += tz * e + tx * b; Q2.y += y + Q2.p * e; } else { piste(c.course.P, c.s, c.u, c.h + y, Q2); const f = Math.cos(c.phi), g = Math.sin(c.phi), tx = Q2.tx * f - Q2.tz * g, tz = Q2.tz * f + Q2.tx * g; Q2.x += tx * a - tz * b; Q2.z += tz * a + tx * b; Q2.y += Q2.p * f * a; Q2.tx = tx; Q2.tz = tz; } if (h > 0) { p.vx = c.vx; p.vz = c.vz; p.vy = 0; }
+  const [a, b, y] = PLACES[c.kind][p.place] || [-1, 0, 1]; if (c.kind === 'train') { let k = 0; for (const w of W) if (Math.abs(w + a) < 1) k = w; wagon(c, k, Q2); const e = a + k, tx = Q2.tx, tz = Q2.tz; Q2.x += tx * e - tz * b; Q2.z += tz * e + tx * b; Q2.y += y + Q2.p * e; } else { piste(c.course.P, c.s, c.u, c.h + y, Q2); Q2.p -= nez(c); const f = Math.cos(c.phi), g = Math.sin(c.phi), tx = Q2.tx * f - Q2.tz * g, tz = Q2.tz * f + Q2.tx * g; Q2.x += tx * a - tz * b; Q2.z += tz * a + tx * b; Q2.y += Q2.p * f * a; Q2.tx = tx; Q2.tz = tz; } if (h > 0) { p.vx = c.vx; p.vz = c.vz; p.vy = 0; }
   p.x = Q2.x; p.y = Q2.y; p.z = Q2.z; p.yaw = Math.atan2(Q2.tx, Q2.tz); p.ground = .034; p.col = null; p.coyote = 0; p.k = c.route;
 }
 // Le trampoline géant ne vise rien et n'attend personne : dès que quelqu'un retombe dessus (ou y appuie sur Espace), la toile
@@ -182,6 +183,6 @@ export function rouages(sim, c, h) {
     const yb = B.y; c.y = c.y0 - c.mv.y * c.s; B.y = B.y0 + c.mv.y * c.s; c.vy = (c.y - y) / h; B.vy = (B.y - yb) / h; for (const q of [c, B]) if (Math.abs(q.vy) > 20) q.vy = 0; return; }
   // planche : elle tremble dès qu'on marche dessus, lâche, puis se remet en place
   if (c.v === 0) { if (dessus(c).length) { c.v = 1; c.w8 = 0; } return; }
-  c.w8 += h; if (c.v === 1) { if (c.w8 > (c.piege ? .02 : tenue(P.length))) { c.v = 2; c.w8 = 0; if (c.roc) for (const p of P) if (p.grab?.c === c) { p.grab = null; p.noGrab = .4; p.dit = 'lache'; } } } else { c.s = Math.min(14, (c.piege ? 16 : 9) * c.w8 * c.w8); if (c.w8 > 2.2) { c.v = c.s = c.w8 = 0; } }
+  c.w8 += h; if (c.v === 1) { if (c.w8 > (c.piege ? .02 : c.pourri ? .5 : tenue(P.length))) { c.v = 2; c.w8 = 0; if (c.roc) for (const p of P) if (p.grab?.c === c) { p.grab = null; p.noGrab = .4; p.dit = 'lache'; } } } else { c.s = Math.min(14, (c.piege ? 16 : 9) * c.w8 * c.w8); if (c.w8 > 2.2) { c.v = c.s = c.w8 = 0; } }
   c.y = c.y0 - c.s; c.vy = c.v === 2 ? Math.max(-18, (c.y - y) / h) : 0; if (c.vy > 0) c.vy = 0;
 }
