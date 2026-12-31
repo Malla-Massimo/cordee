@@ -1,6 +1,6 @@
 import { asseoir } from '../maquette/engins.js';
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { TOUR, lieux } from '../maquette/atelier.js'; import { NOUVEAUX } from '../maquette/nouveaux.js'; import { allume } from '../maquette/defis.js';
+import { TOUR, lieux } from '../maquette/atelier.js'; import { NOUVEAUX, lueur } from '../maquette/nouveaux.js'; import { allume } from '../maquette/defis.js';
 import { Sim, brain, rank } from '../maquette/sim.js'; import { build, poserSur } from '../maquette/level.js'; import { Salle } from '../serveur/salle.js'; import { Ligne } from '../maquette/enligne.js';
 const lv = build(), R = lv.route, trouve = k => R.findIndex(r => r.c.kind === k);
 const jouer = (k, n, fin, max = 60, pas = () => { }) => { const s = new Sim(lv.cols, n, poserSur(lv, k), 5, lv); s.choix = 0; s.players.forEach(p => p.k = k); for (let t = 0; t < max * 60; t++) { s.players.forEach((p, i) => brain(s, i, 0, R, true)); s.step(1 / 60); pas(s); if (fin(s)) return s; } return null; };
@@ -164,4 +164,9 @@ test('le treillis d’os : un seul chemin mène en haut, les autres finissent su
 test('le broyeur : on ne peut ni agripper une mâchoire, ni sauter par-dessus', () => { const M = lv.cols.filter(c => c.kind === 'machoire'); assert.ok(M.length); for (const c of M) assert.ok(c.lisse && c.h > 5); });
 test('deux épreuves d’une même étape ne se chevauchent pas : rien ne traverse le broyeur', () => {
   for (const g of [90, 92, 1, 2]) { const l = build(g); for (const E of l.etapes) for (const [d, a] of E.sous || []) { if (d !== 'broyeur') continue; const c = l.route[a].c; for (const r of l.route) { const o = r.c; if (o === c || o.course || Math.abs(o.y - c.y - 2) > 1.6 || o.route <= a + 1 && o.route >= a - 1) continue; const x = o.x - c.x, z = o.z - c.z; assert.ok(Math.abs(x * c.m[0] + z * c.m[6]) > c.hx + .2 || Math.abs(x * c.m[2] + z * c.m[8]) > c.hz + .2, `tour ${g}, ${o.kind}`); } } }
+});
+test('le chemin de mémoire : la barrière reste fermée tant que la séquence se montre, même en sautant, puis elle s’ouvre', () => {
+  let n = 0; for (const g of lv.cols.filter(c => c.rideau).slice(0, 3)) { const A = g.A, s = new Sim(lv.cols, 1, () => [A.x, A.y + A.hy + .02, A.z, 0], 5, lv), p = s.players[0]; p.k = A.route; let ouvre = 0, allumees = 0; const D = lv.cols.filter(c => c.seq === g);
+    for (let t = 0; t < 900 && !ouvre; t++) { Object.assign(p.in, { x: g.m[0] * .9, z: g.m[6] * .9, run: true, grab: true, jump: t % 50 < 25 }); s.step(1 / 60); allumees = Math.max(allumees, D.filter(c => lueur(c) > .5).length); if (g.v === 2) ouvre = t; else assert.ok((p.x - g.x) * g.m[0] + (p.z - g.z) * g.m[6] < 0, 'passé avant la fin'); }
+    assert.ok(ouvre > 200, 'elle finit par s’ouvrir'); assert.equal(allumees, D.length); assert.ok(D.every(c => lueur(c) === 0), 'tout est éteint quand on joue'); n++; } assert.ok(n);
 });

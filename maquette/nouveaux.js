@@ -21,6 +21,7 @@ export function nouveaux(X, { etape, depart, arrivee }) {
     memoire(Z, e) { const D = depart(Z, e), pas = 2.3, n = 7 + M.round(2 * dur(e)), R = X.de(300 + e), l0 = D.A.hx + .5 + 1, bon = new Set(), S = []; let v = M.floor(R() * 3) - 1;
       for (let j = 0; j < n; j++) { const w = j ? cl(v + M.floor(R() * 7) - 3, -3, 3) : v; for (let u = v; ; u += M.sign(w - v)) { bon.add(j * 7 + u + 3); S.push([j, u]); if (u === w) break; } v = w; }
       S.forEach(([j, u], i) => { const p = D.P(l0 + j * pas, u * pas), c = etape(poser('dallem', Z, p[0], p[1], X.cap, D.y + j * .12, e), D.y + j * .12); c.memo = i + 1; c.nb = S.length; }); const k1 = route.length - 1;
+      { const p = D.P(D.A.hx + .25), g = plus({ t: 'b', x: p[0], y: D.y + 2.1, z: p[1], hx: .08, hy: 2.2, hz: 8.2, w: .16, h: 4.4, d: 16.4, m: X.mat(-X.cap), yaw: -X.cap, kind: 'rideau', rideau: 1, lisse: 1, A: D.A, L: n * pas + 1, nb: S.length, e, zone: Z.id }); for (let j = route.length - S.length; j < route.length; j++) route[j].c.seq = g; }
       for (let j = 0; j < n; j++) for (let u = -3; u < 4; u++) { if (bon.has(j * 7 + u + 3)) continue; const p = D.P(l0 + j * pas, u * pas), c = poser('dallem', Z, p[0], p[1], X.cap, D.y + j * .12, e); c.route = null; c.fragile = 1; c.piege = 1; c.mv = { f: 'tombe', x: 0, y: 0, z: 0, bas: -15, haut: 0 }; X.vols.at(-1).k = k1; }
       const f = S.at(-1); arrivee(Z, e, D, l0 + (n - 1) * pas + 1.3, f[1] * pas, D.y + n * .12 + .3); },
     // Des blocs bleus et des blocs orange, jamais solides en même temps bien longtemps : on saute sur la couleur qui arrive.
@@ -42,8 +43,9 @@ export function nouveaux(X, { etape, depart, arrivee }) {
 export function tic(c, t) { const T = c.tic, a = mod(t + T.ph, T.P); return a < T.on ? [1, T.on - a] : [0, T.P - a]; }
 // Rafale : 0 calme, 1 la turbine se lance, 2 ça souffle. Puis le temps restant.
 export function vent(c, t) { const V = c.vent, a = mod(t + V.ph, V.P); return a < V.on ? [2, V.on - a] : a > V.P - 1.1 ? [1, V.P - a] : [0, V.P - 1.1 - a]; }
-// Chemin de mémoire : les bonnes dalles s'allument l'une après l'autre, restent un peu, et s'éteignent toutes. 0 à 1.
-export const TOURM = 11; export function lueur(c, t) { const a = mod(t, TOURM), q = Math.min(.24, 4.6 / c.nb), d = c.memo * q, f = c.nb * q + 1.8; return a > d && a < f ? Math.min(1, (a - d) * 6, (f - a) * 5) : 0; }
+// Chemin de mémoire : les bonnes dalles s'allument l'une après l'autre, restent un peu, et s'éteignent toutes. Ensuite seulement, la barrière s'ouvre. 0 à 1.
+const rythmeM = c => Math.min(.26, 5 / c.nb), dureeM = c => c.nb * rythmeM(c) + 2; // s : 0 fermé, w8 : le temps de la séquence
+export function lueur(c) { const g = c.seq, a = g.v === 1 ? g.w8 : 0, d = c.memo * rythmeM(g) + .3, f = dureeM(g); return a > d && a < f ? Math.min(1, (a - d) * 6, (f - a) * 5) : 0; }
 // Aimant : il colle depuis la fin de l'arrêt en bas jusqu'à l'arrivée en haut.
 export function colle(c, t) { const m = c.mv, T = 2 * (m.A + m.V), a = mod(t + m.ph, T); return a > m.A - 1.1 && a < m.A + m.V + .15 ? 1 : a > m.A - 2 && a < m.A ? .5 : 0; } // .5 : il ronronne, il va s'allumer
 
@@ -62,6 +64,13 @@ export function dresser(c) { // met le pont-levis à son angle : s de 0 (debout)
 }
 export function mecanique(sim, c, h) {
   const P = sim.players, x = c.x, y = c.y, z = c.z;
+  if (c.rideau) { // v : 0 personne, 1 la séquence se montre derrière la barrière fermée, 2 ouverte, à la cordée de jouer
+    const m = c.m, A = c.A, la = P.filter(p => p.ground > 0 && p.col === A), parti = P.some(p => { const u = p.x - c.x, w = p.z - c.z, l = u * m[0] + w * m[6], q = u * m[2] + w * m[8], h = p.y - A.y - A.hy; return l > .1 && l < c.L && Math.abs(q) < 9.5 && h > -2.5 && h < 7; });
+    if (c.v === 0) { const manque = P.some(p => !la.includes(p) && (p.k ?? 0) < A.route); c.w8 = la.length ? c.w8 + h : 0; if (la.length && (!manque || c.w8 > 6)) { c.v = 1; c.w8 = 0; } } // on attend les retardataires, pour que tout le monde voie
+    else if (c.v === 1) { c.w8 += h; if (parti && c.w8 < .1) c.v = 2; else if (c.w8 > dureeM(c) + .2) { c.v = 2; c.w8 = 0; } }
+    else { c.w8 = parti ? 0 : c.w8 + h; if (c.w8 > (la.length ? 7 : 3)) { c.v = 0; c.w8 = 0; } } // plus personne sur les dalles : la barrière se referme, et la séquence se remontre
+    c.fant = c.v === 2; return;
+  }
   if (c.levis) {
     const ici = P.filter(p => p.par < 0 && (p.k ?? 0) <= c.route && Math.abs(p.y - c.py) < c.L + 3), H = P.filter(p => p.grab?.c === c), sur = H.length || P.some(p => p.ground > 0 && p.col === c);
     if (c.v === 0) { const n = H.filter(p => p.grab.l[1] > c.hy * .3).length; c.w8 = n && n >= Math.ceil(ici.length / 2) ? c.w8 + h : 0; c.s = Math.min(.05, c.w8 * .08); if (c.w8 > .6) { c.v = 1; c.w8 = 0; } }
@@ -96,6 +105,7 @@ export function robotNeuf(sim, p, o) {
   if (c.bras && !c.helice && on && (isLead || tgtK > k)) { const n = nxt.c, v = n.bras ? .5 : 0, q = o.pres(nxt, p, .4), x = q[0] + n.vx * v, z = q[1] + n.vz * v, e = o.pres(cur, { x, z }, .3), d = Math.hypot(x - e[0], z - e[1]), de = Math.hypot(e[0] - p.x, e[1] - p.z); if (d < 2.7 && de < .5 && !p.jumpHeld) { go(x, z); I.run = true; I.jump = true; } else if (de > .2) go(e[0], e[1], .9); return true; } // sauter à la rencontre du bloc d'au-dessus
   { const sauf = b => { const a = mod(sim.t + b.ph, b.T); return a > b.T * .47 && a < b.T * .76; }; // la boule qui tombe : passer juste après elle
     if (c.bal && on) { const l = (p.x - c.x) * c.m[0] + (p.z - c.z) * c.m[6]; if (c.pluie > 0 && l < c.pluie - 1 && l > c.pluie - 2.4 && !sauf(c.bal) && (isLead || tgtK > k)) { tenir({ x: c.x - c.m[0] * .4, z: c.z - c.m[6] * .4 }, .5); return true; } } if (nxt.c.bal && nxt.c.pluie < 0 && on && !sauf(nxt.c.bal)) { tenir(nxt.c, .5); return true; } }
+  if (nxt.c.memo === 1 && on && nxt.c.seq.v !== 2) { tenir(c, .9); return true; }
   if (nxt.c.garde && on && libreAvant(nxt.c.garde.eclat, sim.t) < .75) { if (!(c.pique && libreAvant(c.pique.eclat, sim.t) < .5)) tenir(nxt.c, .6); else tenir({ x: c.x + c.pique.rad[0] * 9, z: c.z + c.pique.rad[1] * 9 }, .2); return true; }
   if (nxt.c.duo && on && P.some(q => q !== p && q.ground > 0 && q.col === nxt.c)) { tenir(null, .8); return true; } // un seul à la fois dans la première cage
   if (c.levis && on) { if (!isLead && tgtK <= k && P.some(q => rank(q) < k)) return false; go(c.px + c.ux * (c.L + 2), c.pz + c.uz * (c.L + 2)); return true; }

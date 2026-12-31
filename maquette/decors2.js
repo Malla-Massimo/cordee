@@ -18,6 +18,9 @@ export const FIXES2 = {
 };
 
 export const MOBILES2 = {
+  // La barrière du chemin de mémoire : des poteaux toujours là, et des rayons qui s'éteignent quand elle s'ouvre.
+  rideau(k, c) { const { h, d } = c, n = 4; for (let j = 0; j <= n; j++) { const z = -d / 2 + j * d / n; k.box(.24, j % n ? .5 : h + .2, .24, NOIR, 'metal', 0, j % n ? -h / 2 + .1 : 0, z, 0, 0, 0, .03); k.box(.27, .16, .27, JAUNE, 'mat', 0, j % n ? -h / 2 + .3 : h / 2, z, 0, 0, 0, 0); } },
+  rayonsM(k, c) { for (let j = 0; j < 7; j++) k.cyl(.04, .04, c.d - .2, '#ff2036', 'glow', 0, -c.h / 2 + .35 + j * (c.h - .5) / 6, 0, 1.571, 0, 0, 7); },
   // Le pont-levis : des planches, une grille pour y grimper, deux chaînes.
   levis(k, c) { const L = c.L, W = c.hz * 2, n = Math.round(L / .62); for (let j = 0; j < n; j++) k.box(.12, L / n - .05, W, j % 2 ? BOIS : '#b98550', 'bois', 0, -L / 2 + (j + .5) * L / n, 0, 0, 0, 0, .02); for (const s of [-1, 1]) { k.box(.2, L, .16, BRUN, 'bois', 0, 0, s * (W / 2 - .04), 0, 0, 0, .02); for (const x of [-1, 1]) for (let j = 0; j < 4; j++) k.box(.03, .16, W * .98, FONTE, 'metal', x * .075, -L / 2 + (j + .5) * L / 4, 0, 0, 0, 0, 0); } for (let j = 0; j < n; j++) k.box(.16, .06, W * .7, JAUNE, 'mat', -.06, -L / 2 + (j + .5) * L / n, 0, 0, 0, 0, 0); k.cyl(.16, .16, W + .5, FONTE, 'metal', 0, -L / 2, 0, 1.571, 0, 0, 12); for (const s of [-1, 1]) k.sph(.2, ROUGE, 'plast', 0, L / 2, s * (W / 2 - .04)); },
   volant(k, c) { const { w, h, d } = c; for (let j = 0; j < 9; j++) { const x = (j - 4) * w / 9, y = Math.sin(j * 1.4) * .05; k.box(w / 9 + .02, .16, d, j % 2 ? '#8b2fa8' : '#c2338a', 'mat', x, h / 2 - .1 + y * .3, 0, 0, 0, 0, .02); } for (const s of [-1, 1]) { k.box(w, .17, .22, JAUNE, 'or', 0, h / 2 - .09, s * (d / 2 - .2), 0, 0, 0, .02); k.box(.22, .17, d, JAUNE, 'or', s * (w / 2 - .2), h / 2 - .09, 0, 0, 0, 0, .02); for (let j = 0; j < 9; j++) k.box(.36, .05, .1, JAUNE, 'mat', s * (w / 2 + .14), h / 2 - .14, (j - 4) * d / 9.4, 0, 0, -s * .35, 0); for (const t of [-1, 1]) { k.sph(.13, ROUGE, 'plast', s * w / 2, h / 2 - .18, t * d / 2); k.cyl(.02, .13, .45, ROUGE, 'mat', s * w / 2, h / 2 - .45, t * d / 2, 0, 0, 0, 7); } }
@@ -42,17 +45,18 @@ export const MOBILES2 = {
   piques(k, c) { const R = c.rad[0] * c.m[2] + c.rad[1] * c.m[8] > 0 ? 1 : -1, z = -R * c.d / 2; k.box(c.w + .2, c.h + .3, .1, FONTE, 'metal', 0, 0, z - R * .06); zebre(k, c.w + .2, .14, .12, 0, c.h / 2 + .13, z - R * .04, 8); zebre(k, c.w + .2, .14, .12, 0, -c.h / 2 - .13, z - R * .04, 8); for (let a = 0; a < 3; a++) for (let b = 0; b < 2; b++) k.cyl(.12, .12, .06, NOIR, 'mat', (a - 1) * c.w * .32, (b - .5) * c.h * .5, z + R * .01, 1.571, 0, 0, 10); },
   lances(k, c) { const R = c.rad[0] * c.m[2] + c.rad[1] * c.m[8] > 0 ? 1 : -1; for (let a = 0; a < 3; a++) for (let b = 0; b < 2; b++) { const x = (a - 1) * c.w * .32, y = (b - .5) * c.h * .5; k.cyl(.075, .075, c.d - .3, ACIER, 'metal', x, y, -R * .15, 1.571, 0, 0, 8); k.cyl(.01, .13, .42, '#f3efe4', 'metal', x, y, R * (c.d / 2 - .2), R * 1.571, 0, 0, 8); k.cyl(.08, .08, .12, ROUGE, 'metal', x, y, R * (c.d / 2 - .45), 1.571, 0, 0, 8); } }
 };
-export const TOURNE2 = ['levis', 'volant', 'dallem', 'bicolore', 'turbine', 'aimant', 'branche', 'piques'];
+export const TOURNE2 = ['rideau', 'levis', 'volant', 'dallem', 'bicolore', 'turbine', 'aimant', 'branche', 'piques'];
 export function garnir2(g, c, K) {
   const u = g.userData, a = (f, y = 0) => { const h = K(q => f(q, c)); h.position.y = y; g.add(h); return h; };
-  if (c.kind === 'dallem' && c.memo) u.eclat = a(MOBILES2.eclat); if (c.kind === 'bicolore') { u.plein = a(MOBILES2.plein); u.fantome = a(MOBILES2.fantome); }
+  if (c.kind === 'rideau') u.rayons = a(MOBILES2.rayonsM); if (c.kind === 'dallem' && c.memo) u.eclat = a(MOBILES2.eclat); if (c.kind === 'bicolore') { u.plein = a(MOBILES2.plein); u.fantome = a(MOBILES2.fantome); }
   if (c.kind === 'turbine') { u.pales = a(MOBILES2.pales); u.pales.position.z = -c.cote * .36; u.voyant = a(MOBILES2.voyant); u.souffles = a(MOBILES2.souffles); } if (c.kind === 'aimant') u.champ = a(MOBILES2.champ); if (c.kind === 'piques') { u.lances = a(MOBILES2.lances); u.R = c.rad[0] * c.m[2] + c.rad[1] * c.m[8] > 0 ? 1 : -1; }
 }
 export function animer2(g, c, T, dt) {
   const u = g.userData;
   if (c.kind === 'levis' || c.kind === 'branche') { const m = c.m; VX.set(m[0], m[3], m[6]); VY.set(m[1], m[4], m[7]); VZ.crossVectors(VX, VY); g.quaternion.setFromRotationMatrix(M4.makeBasis(VX, VY, VZ)); }
   else if (c.kind === 'volant') { const e = T - (c.bing ?? -9) < .4 ? Math.sin(T * 50) * .05 : 0; u.a = (u.a || 0) + ((c.pa || 0) * .12 - (u.a || 0)) * Math.min(1, dt * 6); u.b = (u.b || 0) + ((c.pb || 0) * .12 - (u.b || 0)) * Math.min(1, dt * 6); g.rotation.z = -u.a + e; g.rotation.x = u.b + Math.sin(T * 2.2) * .015; } // il penche du côté où l'on va
-  else if (c.kind === 'dallem') { if (u.eclat) { const v = lueur(c, T); u.eclat.visible = v > .04; u.eclat.scale.set(.5 + v * .5, 1, .5 + v * .5); } }
+  else if (c.kind === 'rideau') u.rayons.visible = !c.fant;
+  else if (c.kind === 'dallem') { if (u.eclat) { const v = lueur(c); u.eclat.visible = v > .04; u.eclat.scale.set(.5 + v * .5, 1, .5 + v * .5); } }
   else if (c.kind === 'bicolore') { const [s, r] = tic(c, T), cli = r < .9 && (T * 9 | 0) % 2; u.plein.visible = s ? !cli : false; u.fantome.visible = !u.plein.visible; u.fantome.scale.setScalar(!s && r < .9 ? 1 - (.9 - r) * .04 : 1); }
   else if (c.kind === 'turbine') { const [n, r] = vent(c.sol0, T); u.w = (u.w || 0) + ((n === 2 ? 26 : n === 1 ? 9 : 1) - (u.w || 0)) * Math.min(1, dt * 4); u.pales.rotation.z += u.w * dt; u.voyant.visible = n === 2 || n === 1 && (T * 8 | 0) % 2 === 0; u.souffles.visible = n === 2; u.souffles.position.z = -c.cote * (2 + (T * 14) % 5); }
   else if (c.kind === 'aimant') { const q = colle(c, T); u.champ.visible = q === 1 || q > 0 && (T * 9 | 0) % 2 === 0; u.champ.scale.y = .9 + Math.sin(T * 14) * .1; }
