@@ -3,16 +3,16 @@
 import { Calcul as M } from './calcul.js';
 import { dur } from './dur.js';
 const cl = (v, a, b) => v < a ? a : v > b ? b : v, sm = v => v * v * (3 - 2 * v), mod = (a, b) => (a % b + b) % b;
-export const TAILLES2 = { volant: [3.4, .35, 3.4], dallem: [2, .4, 2], bicolore: [3, .6, 3], rafale: [15, .9, 3.6] };
+export const TAILLES2 = { volant: [3.4, .35, 3.4], dallem: [2, .4, 2], bicolore: [3, .6, 3], rafale: [19, .9, 4] };
 export const NOUVEAUX = ['levis', 'tapisvolant', 'memoire', 'bicolore', 'rafale', 'aimant'];
 
 export function nouveaux(X, { etape, depart, arrivee }) {
   const { poser, plus, reserve, route } = X;
   return {
     // Un grillage dressé au bord du vide. Quand la moitié de la cordée est en haut, il bascule de tout son long : c'est le pont.
-    levis(Z, e) { const D = depart(Z, e, .8), L = 6 + dur(e), p = D.P(D.A.hx + .3), C = M.cos(X.cap), S = M.sin(X.cap), y = D.y - .03;
-      const c = plus({ t: 'b', x: p[0], y: y + L / 2, z: p[1], hx: .07, hy: L / 2, hz: 1.9, m: X.mat(-X.cap), yaw: -X.cap, kind: 'levis', grimpe: 1, mur: 1, levis: 1, L, ux: C, uz: S, px: p[0], py: y, pz: p[1], e, zone: Z.id, route: route.length, gl: 1, g: Z.grav || 1, mv: { f: 'levis', x: 0, y: 0, z: 0, bas: -L / 2, haut: 0 } });
-      route.push({ c, top: D.y + .04 }); const q = D.P(D.A.hx + .3 + L / 2); reserve({ x: q[0], z: q[1], yaw: -X.cap }, L / 2, 2, D.y - .5, D.y + L, D.y + L + 2, c.route); const b = D.P(D.A.hx + .3 + L + .15 + 2.7); X.y = D.y; etape(poser('big', Z, b[0], b[1], X.cap, D.y, e), D.y); },
+    levis(Z, e) { const D = depart(Z, e, .8), L = 10 + 1.5 * dur(e), p = D.P(D.A.hx + .3), C = M.cos(X.cap), S = M.sin(X.cap), y = D.y - .03;
+      const c = plus({ t: 'b', x: p[0], y: y + L / 2, z: p[1], hx: .07, hy: L / 2, hz: 2.7, m: X.mat(-X.cap), yaw: -X.cap, kind: 'levis', grimpe: 1, mur: 1, levis: 1, L, ux: C, uz: S, px: p[0], py: y, pz: p[1], e, zone: Z.id, route: route.length, gl: 1, g: Z.grav || 1, mv: { f: 'levis', x: 0, y: 0, z: 0, bas: -L / 2, haut: 0 } });
+      route.push({ c, top: D.y + .04 }); const q = D.P(D.A.hx + .3 + L / 2); reserve({ x: q[0], z: q[1], yaw: -X.cap }, L / 2, 2.8, D.y - .5, D.y + L, D.y + L + 2, c.route); const b = D.P(D.A.hx + .3 + L + .15 + 2.7); X.y = D.y; etape(poser('big', Z, b[0], b[1], X.cap, D.y, e), D.y); },
     // Un tapis volant qui part du côté où l'on se penche. Tous ensemble, on le glisse entre trois colonnes.
     tapisvolant(Z, e) { const D = depart(Z, e), s = e % 4 < 2 ? 1 : -1, l0 = D.A.hx + .5 + 1.7, L = 18, H = 3, p = D.P(l0), [C, S] = [M.cos(X.cap), M.sin(X.cap)], c = etape(poser('volant', Z, p[0], p[1], X.cap, D.y + .05, e), D.y + .05, { vif: 1 }); c.vole = 1; c.L = L; c.H = H; c.ux = C; c.uz = S; c.cols = [];
       c.mv = { f: 'vole', x: 0, y: 0, z: 0, bas: 0, haut: H }; [3.4, 9.1, 14.8].forEach((l, j) => { const z = (j % 2 ? -s : s) * 1.6, q = D.P(l0 + l, z), y = D.y + H * l / L; plus({ t: 'c', x: q[0], y: y + 1, z: q[1], r: .6, hx: .6, hz: .6, hy: 3.2, w: 1.2, h: 6.4, d: 1.2, m: X.mat(-X.cap), yaw: -X.cap, kind: 'pylone', rg: j, lisse: 1, e, zone: Z.id }); c.cols.push([l, z]); });
@@ -25,11 +25,11 @@ export function nouveaux(X, { etape, depart, arrivee }) {
       const f = S.at(-1); arrivee(Z, e, D, l0 + (n - 1) * pas + 1.3, f[1] * pas, D.y + n * .12 + .3); },
     // Des blocs bleus et des blocs orange, jamais solides en même temps bien longtemps : on saute sur la couleur qui arrive.
     bicolore(Z, e) { const s = e % 4 < 2 ? 1 : -1, P = 6.4 - 1.4 * dur(e); X.put('big', Z, 1.3, .8, e); for (let j = 0; j < 5; j++) { const c = X.put('bicolore', Z, 1.3, .8, e); c.tic = { P, on: P * .76, ph: j % 2 * P / 2 }; c.teinte = j % 2; X.cap += s * .5; } X.put('big', Z, 1.2, .8, e); },
-    // Une longue passerelle et une turbine sur le côté. Entre deux rafales on court d'un abri à l'autre, ou on s'accroche au sol.
-    rafale(Z, e) { const c = X.put('rafale', Z, 1.4, .9, e), m = c.m, s = e % 4 < 2 ? 1 : -1, d = dur(e); c.vent = { P: 5.6 - 1.2 * d, on: 2, ph: e, x: -m[2] * s, z: -m[8] * s, f: 27 + 8 * d }; c.cote = s; c.abris = [-3.7, 0, 3.7];
-      for (const l of c.abris) { const z = s * (c.hz - .3); plus({ t: 'b', x: c.x + m[0] * l + m[2] * z, y: c.y + c.hy + 1, z: c.z + m[6] * l + m[8] * z, hx: .95, hy: 1, hz: .16, w: 1.9, h: 2, d: .32, m, yaw: c.yaw, kind: 'abri', lisse: 1, e, zone: Z.id }); }
-      for (const l of [-5, 0, 5]) { const z = s * (c.hz + 3.4); plus({ t: 'b', x: c.x + m[0] * l + m[2] * z, y: c.y + c.hy + 1.5, z: c.z + m[6] * l + m[8] * z, hx: 2, hy: 2, hz: .5, w: 4, h: 4, d: 1, m, yaw: c.yaw, kind: 'turbine', lisse: 1, cote: s, sol0: c, e, zone: Z.id }); }
-      reserve({ x: c.x + m[2] * s * 2, z: c.z + m[8] * s * 2, yaw: c.yaw }, 7.6, 4.4, X.y - 1.6, X.y + 4.4, X.y + 4.6, c.route); X.put('big', Z, 1.3, .8, e); },
+    // Une longue passerelle et une turbine sur le côté. Les abris sont sur la passerelle, entre les turbines : on court de l'un à l'autre entre deux rafales, ou on s'accroche au sol.
+    rafale(Z, e) { const c = X.put('rafale', Z, 1.4, .9, e), m = c.m, s = e % 4 < 2 ? 1 : -1, d = dur(e); c.vent = { P: 5.6 - 1.2 * d, on: 2, ph: e, x: -m[2] * s, z: -m[8] * s, f: 27 + 8 * d }; c.cote = s; c.abris = [[-3.4, .75], [3.4, -.1]];
+      for (const [l, w] of c.abris) { const z = s * w; plus({ t: 'b', x: c.x + m[0] * l + m[2] * z, y: c.y + c.hy + 1, z: c.z + m[6] * l + m[8] * z, hx: .95, hy: 1, hz: .16, w: 1.9, h: 2, d: .32, m, yaw: c.yaw, kind: 'abri', lisse: 1, e, zone: Z.id }); }
+      for (const l of [-6.8, 0, 6.8]) { const z = s * (c.hz + 3.4); plus({ t: 'b', x: c.x + m[0] * l + m[2] * z, y: c.y + c.hy + 1.5, z: c.z + m[6] * l + m[8] * z, hx: 2, hy: 2, hz: .5, w: 4, h: 4, d: 1, m, yaw: c.yaw, kind: 'turbine', lisse: 1, cote: s, sol0: c, e, zone: Z.id }); }
+      reserve({ x: c.x + m[2] * s * 2, z: c.z + m[8] * s * 2, yaw: c.yaw }, 9.6, 4.4, X.y - 1.6, X.y + 4.4, X.y + 4.6, c.route); X.put('big', Z, 1.3, .8, e); },
     // Deux aimants de casse qui soulèvent la cordée par sa chaîne et la reposent plus haut.
     aimant(Z, e) { let D = depart(Z, e); const sg = e % 4 < 2 ? 1 : -1; for (let j = 0; j < 2; j++) { const A = D.A, l = 10.5 + dur(e), H = 4.2, V = 3.4 - .5 * dur(e), a = D.P(j ? 1.1 : 0), y = D.y, k = route.length; X.cap += (j ? -sg : sg) * .2; const b = [a[0] + M.cos(X.cap) * l, a[1] + M.sin(X.cap) * l], B = etape(poser('big', Z, b[0], b[1], X.cap, y + H, e), y + H);
         const c = plus({ t: 'c', x: a[0], y: y + 4.6, z: a[1], r: 1.9, hx: 1.9, hy: .35, hz: 1.9, w: 3.8, h: .7, d: 3.8, m: X.mat(-X.cap), yaw: -X.cap, kind: 'aimant', lisse: 1, aimant: 1, loin: 5, k1: k, e, zone: Z.id, mv: { f: 'nav', x: b[0] - a[0] - M.cos(X.cap) * 1.1, y: H, z: b[1] - a[1] - M.sin(X.cap) * 1.1, A: 2.6, V, ph: e + j * 2.1, b: .6, bas: 0, haut: H + 1 } }); A.tire = c;
@@ -51,7 +51,7 @@ export function colle(c, t) { const m = c.mv, T = 2 * (m.A + m.V), a = mod(t + m
 // ---- forces, appelées à chaque pas de calcul ----
 export function forces(sim, p, h, G) {
   for (const c of p.near) {
-    if (c.vent) { const [n] = vent(c, sim.t); if (n !== 2) continue; const m = c.m, x = p.x - c.x, z = p.z - c.z, l = x * m[0] + z * m[6], w = x * m[2] + z * m[8]; if (Math.abs(l) > c.hx + .3 || Math.abs(w) > c.hz + 3 || p.y < c.y - 4 || p.y > c.y + c.hy + 3.5) continue; if (p.ground > 0 && (c.abris.some(a => Math.abs(a - l) < 1.05 && w * c.cote < c.hz - .3) || p.in.brace || p.in.grab)) continue; const f = c.vent.f * (p.ground > 0 ? 1 : .6); p.vx += c.vent.x * f * h; p.vz += c.vent.z * f * h; p.elan = p.pose = 0; if (p.ground > 0 && !p.souf) p.dit = 'rafale'; p.souf = 1; }
+    if (c.vent) { const [n] = vent(c, sim.t); if (n !== 2) continue; const m = c.m, x = p.x - c.x, z = p.z - c.z, l = x * m[0] + z * m[6], w = x * m[2] + z * m[8]; if (Math.abs(l) > c.hx + .3 || Math.abs(w) > c.hz + 3 || p.y < c.y - 4 || p.y > c.y + c.hy + 3.5) continue; if (p.ground > 0 && (c.abris.some(([a, b]) => Math.abs(a - l) < 1.1 && w * c.cote < b) || p.in.brace || p.in.grab)) continue; const f = c.vent.f * (p.ground > 0 ? 1 : .6); p.vx += c.vent.x * f * h; p.vz += c.vent.z * f * h; p.elan = p.pose = 0; if (p.ground > 0 && !p.souf) p.dit = 'rafale'; p.souf = 1; }
     else if (c.aimant && !p.grab) { if (colle(c, sim.t) !== 1 || !(p.colle > 0) && Math.hypot(c.x - c.x0, c.z - c.z0) > 3) continue; const x = p.x - c.x, z = p.z - c.z, y = c.y - c.hy - 1.55 - p.y; if (Math.hypot(x, z) > c.r + .5 || y < -1.2 || y > 4.6) continue; const n = sim.players.length, a = p.i * 6.2832 / n, r = n < 2 ? 0 : n < 5 ? 1 : 1.5, tx = c.x + Math.cos(a) * r - p.x, tz = c.z + Math.sin(a) * r - p.z; p.vx += (c.vx + cl(tx * 6, -7, 7) - p.vx) * Math.min(1, 14 * h); p.vz += (c.vz + cl(tz * 6, -7, 7) - p.vz) * Math.min(1, 14 * h); p.vy += G * h; p.vy += (c.vy + cl(y * 5, -8, 8) - p.vy) * Math.min(1, 14 * h); p.ground = 0; p.col = null; p.coyote = 0; p.flotte = .15; p.colle = .2; p.k = c.k1 - 1; }
   }
   if (p.ground > 0 && p.souf && !p.near.some(c => c.vent && vent(c, sim.t)[0] === 2)) p.souf = 0;
@@ -66,9 +66,9 @@ export function mecanique(sim, c, h) {
   if (c.levis) {
     const ici = P.filter(p => p.par < 0 && (p.k ?? 0) <= c.route && Math.abs(p.y - c.py) < c.L + 3), H = P.filter(p => p.grab?.c === c), sur = H.length || P.some(p => p.ground > 0 && p.col === c);
     if (c.v === 0) { const n = H.filter(p => p.grab.l[1] > c.hy * .3).length; c.w8 = n && n >= Math.ceil(ici.length / 2) ? c.w8 + h : 0; c.s = Math.min(.05, c.w8 * .08); if (c.w8 > .6) { c.v = 1; c.w8 = 0; } }
-    else if (c.v === 1) { c.w8 += h; c.s = Math.min(1, .05 + .95 * (c.w8 / 1.25) ** 2); if (c.s >= 1) { c.v = 2; c.w8 = 0; for (const p of H) { p.grab = null; p.noGrab = .6; p.y = c.py + .12; p.vy = 0; } } }
+    else if (c.v === 1) { c.w8 += h; c.s = Math.min(1, .05 + .95 * (c.w8 / 1.7) ** 2); if (c.s >= 1) { c.v = 2; c.w8 = 0; for (const p of H) { p.grab = null; p.noGrab = .6; p.y = c.py + .12; p.vy = 0; } } }
     else if (c.v === 2) { c.w8 = sur || ici.some(p => p.ground <= 0) ? 0 : c.w8 + h; if (c.w8 > 7) { c.v = 3; c.w8 = 0; } }
-    else { c.s = Math.max(0, c.s - h / 2.4); if (sur) { c.v = 1; c.w8 = 1.25 * Math.sqrt(Math.max(0, (c.s - .05) / .95)); } else if (c.s <= 0) { c.v = 0; c.w8 = 0; } }
+    else { c.s = Math.max(0, c.s - h / 2.4); if (sur) { c.v = 1; c.w8 = 1.7 * Math.sqrt(Math.max(0, (c.s - .05) / .95)); } else if (c.s <= 0) { c.v = 0; c.w8 = 0; } }
     dresser(c);
   } else {
     const L = P.filter(p => p.par < 0 && p.ground > 0 && p.col === c); let a = 0, b = 0; for (const p of L) { a += (p.x - c.x) * c.ux + (p.z - c.z) * c.uz; b += -(p.x - c.x) * c.uz + (p.z - c.z) * c.ux; } const n = L.length || 1; a /= n; b /= n; c.pa = a; c.pb = b; const mou = v => Math.sign(v) * Math.max(0, Math.abs(v) - .15);
@@ -92,6 +92,7 @@ export function robotNeuf(sim, p, o) {
   if (c.vole) { const tous = P.every(q => rank(q) >= k); if (c.s > c.L - .15) return false; let u = 0, bute = false; const j = c.cols.find(([l]) => l > c.s - 2.35); if (j) { u = j[1] > 0 ? -1.2 : 1.2; bute = Math.abs(c.w8 - j[1]) < 2.4 && j[0] - c.s < 3.4; } const e = u - c.w8, n = P.length, a = p.i * 6.2832 / n, r = n > 1 ? .5 : 0, f = tous ? bute ? c.v > .5 ? -.8 : 0 : 1.15 : c.s > .2 ? -1 : 0, w = tous ? cl(e * 1.2, -1.2, 1.2) : 0; go(c.x + c.ux * f - c.uz * w + Math.cos(a) * r, c.z + c.uz * f + c.ux * w + Math.sin(a) * r, .8); return true; }
   if (nxt.c.vole && on && (nxt.c.s > .6 || Math.abs(nxt.c.w8) > .6)) { tenir(null, .8); return true; }
   if (c.pique && on && libreAvant(c.pique.eclat, sim.t) < .9) { const q = c.pique, las = q.kind === 'rayon', x = p.x - c.x, z = p.z - c.z, l = x * c.m[0] + z * c.m[6], r = x * q.rad[0] + z * q.rad[1], a = las ? (l < 0 ? -.6 : .6) : l, b = las ? r : c.hz - .4; if (Math.hypot(a - l, b - r) > .15) go(c.x + c.m[0] * a + q.rad[0] * b, c.z + c.m[6] * a + q.rad[1] * b); return true; }
+  if (c.tiroir || nxt.c.tiroir) { const etat = c => { const m = c.mv, T = 2 * (m.A + m.V), a = mod(sim.t + m.ph, T); return a < m.A ? [1, m.A - a] : [0, T - a]; }, [s, r] = nxt.c.tiroir ? etat(nxt.c) : [1, 9]; if (on && !(s && r > .9)) { tenir(nxt.c, .5); return true; } }
   if (nxt.c.pique && on) { const E = nxt.c.pique.eclat, l = libreAvant(E, sim.t); if (l < 1.45) { tenir(nxt.c, .5); return true; } }
   if (c.bras && !c.helice && on && (isLead || tgtK > k)) { const n = nxt.c, v = n.bras ? .5 : 0, q = o.pres(nxt, p, .4), x = q[0] + n.vx * v, z = q[1] + n.vz * v, e = o.pres(cur, { x, z }, .3), d = Math.hypot(x - e[0], z - e[1]), de = Math.hypot(e[0] - p.x, e[1] - p.z); if (d < 2.7 && de < .5 && !p.jumpHeld) { go(x, z); I.run = true; I.jump = true; } else if (de > .2) go(e[0], e[1], .9); return true; } // sauter à la rencontre du bloc d'au-dessus
   { const sauf = b => { const a = mod(sim.t + b.ph, b.T); return a > b.T * .47 && a < b.T * .76; }; // la boule qui tombe : passer juste après elle
@@ -99,9 +100,9 @@ export function robotNeuf(sim, p, o) {
   if (nxt.c.duo && on && P.some(q => q !== p && q.ground > 0 && q.col === nxt.c)) { tenir(null, .8); return true; } // un seul à la fois dans la première cage
   if (c.levis && on) { if (!isLead && tgtK <= k && P.some(q => rank(q) < k)) return false; go(c.px + c.ux * (c.L + 2), c.pz + c.uz * (c.L + 2)); return true; }
   if (c.tire && on) { const m = c.tire, a = p.i * 6.2832 / P.length, r = P.length > 1 ? 1 : 0, x = m.x0 + Math.cos(a) * r, z = m.z0 + Math.sin(a) * r; const q = o.pres(cur, { x, z }, .4); if (Math.hypot(q[0] - p.x, q[1] - p.z) > .3) go(q[0], q[1], .8); return true; }
-  if (c.vent && on) { const m = c.m, x = p.x - c.x, z = p.z - c.z, l = x * m[0] + z * m[6], w = x * m[2] + z * m[8], [n, r] = vent(c, sim.t), W = (a, b, f = 1) => go(c.x + m[0] * a + m[2] * b, c.z + m[6] * a + m[8] * b, f), sur = c.abris.find(a => Math.abs(a - l) < .85), S = [...c.abris, c.hx + 2], tg = n === 0 ? r + 1.1 : n === 1 ? r : 0; /* avant que ça souffle */ if (n === 2 && sur == null) { I.brace = I.grab = true; return true; }
-    const but = S.find(a => a > l + .9), tard = nb.some(q => rank(q) < k || rank(q) === k && (q.x - c.x) * m[0] + (q.z - c.z) * m[6] < l - 3), z0 = c.cote * .5 + ((p.i % 3) - 1) * .75; if (l > c.hx - 1.4) return false; if (sur != null && (tg < 1.05 || tard)) { if (Math.abs(w - z0) > .4) W(sur + ((p.i % 2) - .5) * .7, z0, .6); return true; } if (tard && sur == null && l < c.abris[0]) { W(c.abris[0], z0); I.run = true; return true; }
-    if (l < c.abris[0] - .9 && tg < .85) { I.brace = I.grab = true; return true; } W(Math.min(but, c.hx - .6), z0); I.run = true; return true; }
+  if (c.vent && on) { const m = c.m, x = p.x - c.x, z = p.z - c.z, l = x * m[0] + z * m[6], w = x * m[2] + z * m[8], [n, r] = vent(c, sim.t), W = (a, b, f = 1) => go(c.x + m[0] * a + m[2] * b, c.z + m[6] * a + m[8] * b, f), A = c.abris.map(a => a[0]), sur = A.find(a => Math.abs(a - l) < .85), S = [...A, c.hx + 2], tg = n === 0 ? r + 1.1 : n === 1 ? r : 0; /* avant que ça souffle */ if (n === 2 && sur == null) { I.brace = I.grab = true; return true; }
+    const but = S.find(a => a > l + .9), tard = nb.some(q => rank(q) < k || rank(q) === k && (q.x - c.x) * m[0] + (q.z - c.z) * m[6] < l - 3), fz = l => (c.abris.find(([a]) => a > l - .9)?.[1] ?? .2) - .85, z0 = c.cote * fz(l) - c.cote * (p.i % 3) * .35; if (l > c.hx - 1.4) return false; if (sur != null && (tg < 1.05 || tard)) { if (Math.abs(w - z0) > .4) W(sur + ((p.i % 2) - .5) * .7, z0, .6); return true; } if (tard && sur == null && l < A[0]) { W(A[0], z0); I.run = true; return true; }
+    if (l < A[0] - .9 && tg < .85) { I.brace = I.grab = true; return true; } W(Math.min(but, c.hx - .6), z0); I.run = true; return true; }
   if (nxt.c.tic && on || c.tic && on) { const N = nxt.c.tic ? tic(nxt.c, sim.t) : [1, 9], Cc = c.tic ? tic(c, sim.t) : [1, 9], ok = N[0] ? N[1] > 1.15 : N[1] < .35; if (!ok && !(Cc[1] < .45 && c.tic && N[0] && N[1] > .5)) { tenir(nxt.c, .5); return true; } }
   return false;
 }

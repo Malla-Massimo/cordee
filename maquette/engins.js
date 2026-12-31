@@ -31,6 +31,10 @@ const trou = (C, s, u) => C.obst.find(o => o.t === 'trou' && s > o.s + .7 && s <
 export const pale = (o, u, h, t, hw) => { // une pale d'éolienne passe-t-elle là ? renvoie l'écart d'angle le plus petit, signé vers l'avenir
   const du = u - o.c * (hw + 1.4), dy = h + .9 - 4.6, a = Math.atan2(dy, du), T = 2.0944, q = ((a - o.om * t - o.ph) * Math.sign(o.om) % T + T) % T; return { avant: q / Math.abs(o.om), apres: (T - q) / Math.abs(o.om), r: Math.hypot(du, dy) };
 };
+// Une pale touche-t-elle la voiture ? On compare la pale entière à toute la carrosserie, passagers compris.
+const AVANT = 2.15, ARRIERE = 3.1;
+export const heurte = (o, s, u, h, t, hw) => { const d = o.s - s; if (d > AVANT || d < -ARRIERE) return false; const X = u - o.c * (hw + 1.4), Y = h - 4.6; for (let j = 0; j < 3; j++) { const a = o.om * t + o.ph + j * 2.0944, x = Math.cos(a), y = Math.sin(a); for (let r = .6; r < 7.5; r += .3) if (Math.abs(r * x - X) < 1.2 && r * y - Y > -.1 && r * y - Y < 1.9) return true; } return false; };
+const passe = (o, s, u, h, t, hw, v) => { for (let q = 0; s + v * q < o.s + ARRIERE + .4; q += .06) if (heurte(o, s + v * q, u, h, t + q, hw)) return false; return true; }; // peut-on traverser à cette vitesse ?
 // Le pilote automatique : pour les équipiers de la maquette, et si le conducteur est parti ou assommé.
 export const glisse = (o, t) => o.a * Math.sin(o.om * t + o.ph); // un bloc qui traverse la route sans arrêt
 export const libre = (C, s) => C.obst.find(o => o.f != null && o.s - s > -1.5)?.f ?? 1; // la voie dégagée au prochain rang
@@ -43,8 +47,8 @@ export function pilote(c, t) {
     if (o.v != null) { r.u = o.v; break; } // le passage prévu
     if (o.t === 'trou') { if (o.u0 > -9 || o.u1 < 9) { r.u = o.u0 <= -hw ? (o.u1 + hw) / 2 + .3 : (o.u0 - hw) / 2 - .3; break; } continue; }
     if (o.t === 'bloc') { r.u = o.u > 0 ? o.u - 2.95 : o.u + 2.95; break; }
-    if (o.t === 'glisse') { const u = glisse(o, t + Math.max(0, d) / Math.max(5, c.vs)); r.u = u > 0 ? Math.max(-2.7, u - 3) : Math.min(2.7, u + 3); break; }
-    if (o.t === 'eol') { if (d > 2.4 && d < 8) { const v = Math.max(5, c.vs), p = pale(o, c.u, c.h, t + (d - 2.2) / v, hw); if (p.avant < .75 || p.apres < .15) r.av = d > 5 ? .3 : -.2; } break; }
+    if (o.t === 'glisse') { if (d < -2.6) continue; const w = q => glisse(o, t + Math.max(0, d + q) / Math.max(4, c.vs)), a = w(-1), b = w(3), m = (a + b) / 2; r.u = m > 0 ? -2.75 : 2.75; if (d > 2.9 && d < 9 && Math.min(Math.abs(a - r.u), Math.abs(b - r.u)) < 2.9) r.av = d < 4.5 ? -.2 : .2; break; }
+    if (o.t === 'eol') { r.u = -o.c * 2.6; if (d > AVANT + .1 && d < 10) { const v = Math.max(6, c.vs), ok = passe(o, c.s, r.u, 0, t, hw, v + 1.5) && passe(o, c.s, r.u, 0, t, hw, v + 3); if (!ok) r.av = d > 6 ? .35 : d > 3.4 ? .1 : -.3; } break; }
   }
   return r;
 }
@@ -67,6 +71,7 @@ export function asseoir(sim, p, c) {
 function cogner(c, d, e, r) { const ps = r + 1.5 - Math.abs(d), pu = r + .8 - Math.abs(e), av = c.abri <= 0; if (pu < ps) { const q = Math.sign(e || 1); c.u += q * pu; if (av) choc(c, c.vs * .75, q * 4); } else { const q = Math.sign(d || 1); c.s -= q * ps; if (av) { choc(c, -c.vs * .4, 0); c.rec = -1; } else if (c.vs * Math.cos(c.phi) * q > 0) c.vs = 0; } }
 function choc(c, vs, vu) { if (c.abri > 0) return; c.abri = 1.1; c.vs = vs; c.vu = vu; c.choc = .6; }
 // Sortie de route : tout le monde saute de l'engin et tombe avec lui.
+export const SAUT = -11.5; // la profondeur à partir de laquelle on peut sauter de la voiture qui tombe
 // La voiture quitte la route : tout le monde reste à bord, et chacun saute quand il veut pour s'accrocher au mur le plus proche.
 function sortir(c) { c.v = 4; c.w8 = 0; c.vh = Math.min(0, c.vh); c.vs *= .6; }
 const fond = (C, s, u) => C.obst.find(o => o.t === 'trou' && s > o.s && s < o.s + o.l + .5 && u > o.u0 - .8 && u < o.u1 + .8);
@@ -79,6 +84,8 @@ function ejecter(sim, c, bord) { const m = c.vs * .8; for (const p of bord) { as
     Object.assign(p, { siege: -1, ground: 0, col: null, coyote: 0, vol: .85, vx: Q2.tx * m * .3 - Q2.x / r * 12, vy: 5, vz: Q2.tz * m * .3 - Q2.z / r * 12, dit: 'sortie' }); } }
 // Le train percute quelque chose : il déraille, la cordée est jetée sur les rails juste derrière et continue à pied.
 function derailler(sim, c, bord) { c.v = 5; c.w8 = 0; c.vs = c.vu = c.vh = c.h = 0; bord.sort((a, b) => a.i - b.i).forEach((p, i) => { assis(sim, c, p, 0); const o = suit(c, 1.6 + i * .9, {}); lancer(p, o.x, o.y + .05, o.z, .7, 20 * (c.g || 1)); p.g = c.g || 1; p.k = c.route; p.voie = null; p.dit = 'crash'; }); }
+// La voiture rentre dans un bloc : tout le monde passe par-dessus le pare-brise. L'épave reste là, une autre voiture attend plus loin.
+function projeter(sim, c, bord, t) { const v = Math.max(7, c.vs * .85), k = c.u > 0 ? -1 : 1; c.v = 5; c.w8 = 0; c.cp = relais(c); c.vs = c.vu = c.vh = 0; c.choc = .9; for (const p of bord) { assis(sim, c, p, 0); const w = k * .8 + ((p.i % 3) - 1) * 1.1; Object.assign(p, { siege: -1, ground: 0, col: null, coyote: 0, vol: 0, pend: 0, jumpHeld: true, x: p.x, y: p.y + .5, vx: t.tx * v - t.tz * w, vy: 7.6, vz: t.tz * v + t.tx * w, sonne: 1.1, noGrab: .9, g: c.g || 1, k: c.route, voie: null, dit: 'choc' }); } }
 const EPAVE = 14; // l'épave reste sur les rails un moment, puis un autre train attend en gare
 export function rouler(sim, c, h) {
   const C = c.course, P = sim.players, hw = LARGE[c.kind], train = c.kind === 'train', E = C.dep, bord = [];
@@ -113,15 +120,15 @@ export function rouler(sim, c, h) {
       if (c.v === 1 && Math.abs(c.u) > hw - .1) sortir(c); // pas de barrière : on tombe
       if (c.v === 1) for (const o of C.obst) { const d = o.s - c.s;
         if (o.t === 'wagon') { if (Math.abs(d) < o.l / 2 + 1.3 && Math.abs(c.u - o.u) < 1.5 && c.h < 2.4) { derailler(sim, c, bord); break; } continue; }
-        const ou = o.t === 'glisse' ? glisse(o, sim.t) : o.u; if ((o.t === 'bloc' || o.t === 'glisse') && Math.abs(d) < o.r + 1.5 && Math.abs(c.u - ou) < o.r + (train ? .5 : .8) && c.h < o.r * 1.5) { if (train) { derailler(sim, c, bord); break; } else cogner(c, d, c.u - ou, o.r); }
+        const ou = o.t === 'glisse' ? glisse(o, sim.t) : o.u; if ((o.t === 'bloc' || o.t === 'glisse') && Math.abs(d) < o.r + 1.5 && Math.abs(c.u - ou) < o.r + (train ? .5 : .8) && c.h < o.r * 1.5) { if (train) { derailler(sim, c, bord); break; } else if (c.abri <= 0 && (o.t === 'glisse' ? c.vs > 1 : c.vs * Math.cos(c.phi) * Math.sign(d) > 4.2 && o.r + .8 - Math.abs(c.u - ou) > .22)) { projeter(sim, c, bord, t); break; } else cogner(c, d, c.u - ou, o.r); }
         else if (o.t === 'barre' && Math.abs(d) < 1 && c.h < .55) { derailler(sim, c, bord); break; }
-        else if (o.t === 'eol' && Math.abs(d) < 1.7) { const p = pale(o, c.u, c.h, sim.t, hw); if (p.r < 7.7 && Math.min(p.avant, p.apres) * Math.abs(o.om) < .17) { c.abri = 1.1; c.vu = -o.c * 32; c.vh = 4.2; c.h += .08; c.choc = .6; } } }
+        else if (o.t === 'eol' && c.abri <= 0) { if (heurte(o, c.s, c.u, c.h, sim.t, hw)) { c.abri = 1.1; c.vu = -o.c * 32; c.vh = 4.2; c.h += .08; c.choc = .6; } } }
       if (c.v === 1 && c.s > C.L - 1) { c.v = 2; c.w8 = 0; c.cp = 0; c.s = C.L - 1; bord.sort((a, b) => a.i - b.i).forEach((p, i) => { const q = place(C.arr, i, bord.length); assis(sim, c, p, 0); lancer(p, ...q, .75, 20 * (c.g || 1)); p.g = c.g || 1; }); c.vs = 0; }
-    } else if (c.v === 4) { // elle tombe sans se presser : on a deux secondes pour sauter et attraper le mur
-      c.vh = Math.max(-6.5, c.vh - 9 * h); c.h += c.vh * h; c.w8 += h; const T = fond(C, c.s, c.u); if (T) { const m = T.s + T.l - 2.1; if (c.s > m) { c.s = Math.max(m, c.s - 6 * h); c.vs = 0; } } else { c.u = cl(c.u, -hw - 2, hw + 2); c.vs *= 1 - 2 * h; }
-      for (const p of bord) { const I = p.in, tenu = [P[p.i - 1], P[p.i + 1]].some(q => q && q.siege < 0 && (q.grab || q.ground > 0) && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > sim.lmax - .5); /* un voisin accroché l'arrache de son siège */ if (c.h < -1.4 && !(p.ko > 0) && (I.jump && !p.jumpHeld || I.grab && c.h < -2) || tenu) { dehors(c, p, t); if (tenu) { p.vx = p.vz = 0; p.vy = -1; } } p.jumpHeld = I.jump; }
-      const R = bord.filter(p => p.siege === c.i); if (c.h < -12.5 || !R.length && c.w8 > 2.2) { c.cp = relais(c); if (R.length) ejecter(sim, c, R); c.v = 2; c.w8 = 0; c.vs = c.vu = 0; } }
-  } else if (c.v === 5) { c.w8 += h; if (c.w8 > EPAVE) { c.v = 0; c.w8 = 0; }
+    } else if (c.v === 4) { // elle tombe profond avant qu'on puisse sauter : on attrape le bas du mur, et il faut tout remonter
+      c.vh = Math.max(-7.5, c.vh - 11 * h); c.h += c.vh * h; c.w8 += h; const T = fond(C, c.s, c.u); if (T) { const m = T.s + T.l - 2.1; const a = Math.max(T.u0, -hw) + 1, b = Math.min(T.u1, hw) - 1; if (c.s > m) { c.s = Math.max(m, c.s - 6 * h); c.vs = 0; } else c.s += (m - c.s) * 2 * h; c.u += (cl(c.u, Math.min(a, (a + b) / 2), Math.max(b, (a + b) / 2)) - c.u) * 3 * h; } /* elle glisse vers le mur : il est toujours à portée d'un saut */ else { c.u = cl(c.u, -hw - 2, hw + 2); c.vs *= 1 - 2 * h; }
+      for (const p of bord) { const I = p.in, tenu = [P[p.i - 1], P[p.i + 1]].some(q => q && q.siege < 0 && (q.grab || q.ground > 0) && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > sim.lmax - .5); /* un voisin accroché l'arrache de son siège */ if (c.h < SAUT && !(p.ko > 0) && (I.jump && !p.jumpHeld || I.grab && c.h < SAUT - .8) || tenu) { dehors(c, p, t); if (tenu) { p.vx = p.vz = 0; p.vy = -1; } } p.jumpHeld = I.jump; }
+      const R = bord.filter(p => p.siege === c.i); if (c.h < -18.5 || !R.length && c.w8 > 2.6) { c.cp = relais(c); if (R.length) ejecter(sim, c, R); c.v = 2; c.w8 = 0; c.vs = c.vu = 0; } }
+  } else if (c.v === 5) { c.w8 += h; if (c.w8 > (train ? EPAVE : 2.6)) { c.v = 0; c.w8 = 0; }
   } else { c.w8 += h; if (c.w8 > (c.cp > 3 ? 1.5 : 4)) { c.v = 0; c.w8 = 0; } }
   if (train) noter(c, c.s, c.u, c.h); piste(C.P, c.s, c.u, c.h, Q); { const f = Math.cos(c.phi), g = Math.sin(c.phi), x = Q.tx * f - Q.tz * g; Q.tz = Q.tz * f + Q.tx * g; Q.tx = x; } c.vx = Q.tx * c.vs; c.vz = Q.tz * c.vs; c.vy = 0; c.x = Q.x; c.y = Q.y; c.z = Q.z; c.cap = Math.atan2(Q.tx, Q.tz); c.pente = Q.p;
   for (const p of bord) if (p.siege === c.i) assis(sim, c, p, h);
@@ -175,6 +182,6 @@ export function rouages(sim, c, h) {
     const yb = B.y; c.y = c.y0 - c.mv.y * c.s; B.y = B.y0 + c.mv.y * c.s; c.vy = (c.y - y) / h; B.vy = (B.y - yb) / h; for (const q of [c, B]) if (Math.abs(q.vy) > 20) q.vy = 0; return; }
   // planche : elle tremble dès qu'on marche dessus, lâche, puis se remet en place
   if (c.v === 0) { if (dessus(c).length) { c.v = 1; c.w8 = 0; } return; }
-  c.w8 += h; if (c.v === 1) { if (c.w8 > tenue(P.length)) { c.v = 2; c.w8 = 0; if (c.roc) for (const p of P) if (p.grab?.c === c) { p.grab = null; p.noGrab = .4; p.dit = 'lache'; } } } else { c.s = Math.min(14, 9 * c.w8 * c.w8); if (c.w8 > 2.2) { c.v = c.s = c.w8 = 0; } }
+  c.w8 += h; if (c.v === 1) { if (c.w8 > (c.piege ? .02 : tenue(P.length))) { c.v = 2; c.w8 = 0; if (c.roc) for (const p of P) if (p.grab?.c === c) { p.grab = null; p.noGrab = .4; p.dit = 'lache'; } } } else { c.s = Math.min(14, (c.piege ? 16 : 9) * c.w8 * c.w8); if (c.w8 > 2.2) { c.v = c.s = c.w8 = 0; } }
   c.y = c.y0 - c.s; c.vy = c.v === 2 ? Math.max(-18, (c.y - y) / h) : 0; if (c.vy > 0) c.vy = 0;
 }

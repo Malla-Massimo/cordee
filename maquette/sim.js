@@ -134,7 +134,7 @@ export class Sim {
   }
   sub(h) {
     this.t += h; this.move(); this.roues(h); this.porter(h); const Yp = this.players, pres = c => Yp.some(p => Math.abs(p.y - (c.y0 ?? c.y)) < 45);
-    for (const c of this.courses) if (c.v || pres(c)) rouler(this, c, h); for (const c of this.lances) if (c.v || pres(c)) propulser(this, c, h); for (const c of this.beliers) if (c.v) belier(this, c, h); for (const c of this.meca) if (c.s || c.v || c.balance || pres(c)) (c.levis || c.vole ? mecanique : rouages)(this, c, h); for (const c of this.tics) if (pres(c)) { c.fant = !tic(c, this.t)[0]; if (c.fant) for (const p of Yp) if (p.grab?.c === c) { p.grab = null; p.noGrab = .3; } } lasers(this); for (const c of this.danses) if (c.v || pres(c)) danser(this, c, h); pieges(this);
+    for (const c of this.courses) if (c.v || c.cp > 3 || pres(c)) rouler(this, c, h); for (const c of this.lances) if (c.v || pres(c)) propulser(this, c, h); for (const c of this.beliers) if (c.v) belier(this, c, h); for (const c of this.meca) if (c.s || c.v || c.balance || pres(c)) (c.levis || c.vole ? mecanique : rouages)(this, c, h); for (const c of this.tics) if (pres(c)) { c.fant = !tic(c, this.t)[0]; if (c.fant) for (const p of Yp) if (p.grab?.c === c) { p.grab = null; p.noGrab = .3; } } lasers(this); for (const c of this.danses) if (c.v || pres(c)) danser(this, c, h); pieges(this);
     const P = this.players, cons = [];
     for (const p of P) { // 1. forces propres
       if (p.par >= 0) { p.jumpHeld = false; continue; } if (p.siege >= 0) continue; if (p.vol > 0) { p.vol -= h; p.vy -= K.G * (p.g || 1) * h; p.jumpHeld = p.in.jump; p.pend = 0; continue; }
@@ -395,6 +395,7 @@ function aPied(sim, p, c, nb, go, nxt) {
   if (on && nb.some(o => o.siege < 0 && o.k === p.k && s - o.cs > 2.9)) return true; // attendre celui de derrière
   let but = u; if (train) { but = VOIES[libre(C, s)]; for (const o of C.obst) if (o.t === 'barre' && o.s - s > .35 && o.s - s < 1.5) I.jump = on; }
   else for (const o of C.obst) { const d = o.s - s; if (o.t === 'rampe' || o.t === 'glisse' || o.t === 'eol' || d < -(o.l || 1.6) - .8) continue; if (d > 13) break; if (o.pu != null) { but = o.pu; break; } but = o.v ?? but; break; }
+  if (!on) { const T = C.obst.find(o => o.t === 'trou' && Math.abs(s - o.s - o.l) < 1.6 && u > o.u0 && u < o.u1); if (T) { vers(s + 3, u); I.run = true; I.grab = p.y < q.y - .3 && !(p.y > q.y - 1.6 && p.hisse > -.15); return true; } } // au ras du mur : se rétablir droit devant
   but = cl(but, train ? -4.1 : -3.45, train ? 4.1 : 3.45); const e = Math.abs(but - u); vers(s + (e > 1.2 ? .7 : 2.4), but); I.run = e < .5; I.grab = !on && p.y < q.y - .3; return true;
 }
 // Au volant ou dans un wagon.
@@ -439,9 +440,11 @@ function penser(sim, i, lead, route) {
   if (p.grab?.c.prise) { const c = p.grab.c; if (c.kind === 'tyro' && c.v === 1 && c.haies) { const v = Math.hypot(c.vx, c.vz); I.jump = c.haies.some(q => { const x = q.x - p.x, z = q.z - p.z, d = (x * c.vx + z * c.vz) / (v || 1); return d > 0 && d < v * .34 && Math.hypot(x, z) < 6; }); }
     I.grab = true; p.gt = 0; if (p.grab.c.v === 2) { I.grab = false; p.noGrab = .6; } return; }
   if (p.grab?.c.levis) { const g = p.grab; I.grab = true; if (g.l[1] < g.c.hy * (.75 - (p.i >> 2) * .45) && !g.c.v) { I.x = g.c.ux; I.z = g.c.uz; } return; }
+  if (p.grab?.c.coul) { const g = p.grab, c = g.c, n = route[k + 1]?.c; I.grab = true; if (sim.pendant(p) || sim.sous(p) || nb.some(q => rank(q) < k - 1)) { I.haul = !!sim.pendant(p); return; } if (g.l[1] < c.hy - .12) { I.x = -g.n[0]; I.z = -g.n[2]; return; } if (c.sommet) { I.x = -g.n[0]; I.z = -g.n[2]; I.jump = tick % 6 < 3; return; } const w = (n.x + n.vx * .5 - p.x) * c.m[2] + (n.z + n.vz * .5 - p.z) * c.m[8]; if (Math.abs(w) < n.hz - .35) { I.jump = tick % 6 < 3; } return; }
+  if (!on && !p.grab && k >= 0 && (route[k]?.c.coul || route[k + 1]?.c.coul) && !(route[k]?.c.sommet && p.hisse > -.5)) { I.grab = true; if (p.pend > .2) I.haul = true; else { const c = route[k + 1]?.c.coul ? route[k + 1].c : route[k].c; go(c.x, c.z); } return; }
   if (p.grab?.c.grimpe) { const g = p.grab; I.grab = true; I.x = -g.n[0]; I.z = -g.n[2]; if (g.l[1] > g.c.hy - .12) { I.jump = tick % 6 < 3; } return; }
   if (p.grab) { I.grab = true; p.bord = p.grab.c; p.gt = (p.gt || 0) + 1; if (p.grab.c.pique && p.gt < 900 && libreAvant(p.grab.c.pique.eclat, sim.t) < 1.3) return; if (p.gt < 900 && (sim.pendant(p) || sim.sous(p))) { I.haul = true; return; } if (p.gt > (nb.some(q => q.grab && !q.grab.c.prise && q.y > p.y + .8) ? 150 : 14)) { I.jump = p.gt % 6 < 3; if (I.jump && p.gt > 900) p.gt = 0; } return; } p.gt = 0;
-  { const N = route[k + 1]?.c, W = N?.saute || N?.rayons || N?.roc || N?.levis ? N : null; if (W && k >= 0) { // vers un grillage : sauter contre, et s'accrocher
+  { const N = route[k + 1]?.c, W = N?.saute || N?.rayons || N?.roc || N?.levis || N?.coul ? N : null; if (W && k >= 0) { // vers un grillage : sauter contre, et s'accrocher
       if (W.levis && W.v && on) { if (nb.some(hang)) { I.haul = true; return; } if (W.v === 2) go(W.px + W.ux * 2, W.pz + W.uz * 2); else { const q = near(route[k], p, .9); go(q[0], q[1], .5); } return; }
       const D8 = W.roc && devant(W, W.entre || 0), z = W.levis ? ((p.i % 4) - (Math.min(4, P.length) - 1) / 2) * .9 : W.rayons ? cl(-(W.sortie ?? 0), -W.hz + .6, W.hz - .6) : 0, C = route[k].c, x = (D8 ? D8[0] : W.x + W.m[2] * z) - p.x, w = (D8 ? D8[1] : W.z + W.m[8] * z) - p.z, d = Math.hypot(x, w) || 1; if (!on) { if (p.pend > .2) { I.haul = I.grab = true; return; } I.grab = true; I.x = x / d; I.z = w / d; return; }
       if (nb.some(hang)) { I.haul = true; return; } const f = P[i + dir]; if (i !== lead && rank(f) <= k && !W.levis) { const q = near({ c: C }, { x: W.x, z: W.z }, 1.2); go(q[0] , q[1], .5); return; } if (i === lead && nb.some(q => rank(q) < k)) return; go(p.x + x, p.z + w); I.jump = d < 2.6 && tick % 20 < 6; return; } }
